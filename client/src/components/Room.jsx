@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
+import Peer from 'peerjs';
 import { socket } from './Lobby';
 import Table from './Table';
+import PlayerSeats from './PlayerSeats';
 import Hand from './Hand';
 import Scoreboard from './Scoreboard';
 import ActionLog from './ActionLog';
@@ -16,6 +18,128 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   );
   const [dealCount, setDealCount] = useState(5);
   const [confirmKickId, setConfirmKickId] = useState(null);
+
+  // Voice Chat (PeerJS) state & refs
+  const peerRef = useRef(null);
+  const localStreamRef = useRef(null);
+  const activeCallsRef = useRef(new Map());
+  const remoteAudioRefs = useRef(new Map());
+  const [myPeerId, setMyPeerId] = useState('');
+  const [isMicOn, setIsMicOn] = useState(false);
+  const [isDeafened, setIsDeafened] = useState(false);
+  const [remoteStreams, setRemoteStreams] = useState({});
+
+  const attachRemoteStream = (remotePeerId, stream) => {
+    setRemoteStreams((prev) => ({ ...prev, [remotePeerId]: stream }));
+  };
+
+  // Initialize PeerJS client and answer incoming audio calls
+  useEffect(() => {
+    const peer = new Peer();
+    peerRef.current = peer;
+
+    peer.on('open', (id) => {
+      setMyPeerId(id);
+    });
+
+    peer.on('call', (call) => {
+      // Answer with our mic stream if active, or an empty stream so we can still hear them
+      call.answer(localStreamRef.current || undefined);
+      activeCallsRef.current.set(call.peer, call);
+
+      call.on('stream', (remoteStream) => {
+        attachRemoteStream(call.peer, remoteStream);
+      });
+
+      call.on('close', () => {
+        activeCallsRef.current.delete(call.peer);
+        setRemoteStreams((prev) => {
+          const next = { ...prev };
+          delete next[call.peer];
+          return next;
+        });
+      });
+    });
+
+    return () => {
+      activeCallsRef.current.forEach((call) => call.close());
+      activeCallsRef.current.clear();
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((t) => t.stop());
+        localStreamRef.current = null;
+      }
+      peer.destroy();
+      peerRef.current = null;
+    };
+  }, []);
+
+  // Register our PeerJS ID with the Socket.io room once both roomCode and myPeerId are ready
+  useEffect(() => {
+    if (roomData?.roomCode && myPeerId) {
+      socket.emit('register_peer', { roomCode: roomData.roomCode, peerId: myPeerId });
+    }
+  }, [roomData?.roomCode, myPeerId]);
+
+  // Connect to any newly joined peers when our mic is active
+  useEffect(() => {
+    const peer = peerRef.current;
+    const stream = localStreamRef.current;
+    if (!peer || !stream || !isMicOn) return;
+
+    (roomData?.players || []).forEach((p) => {
+      if (p.id === currentId || !p.peerId) return;
+      if (activeCallsRef.current.has(p.peerId)) return;
+
+      const call = peer.call(p.peerId, stream);
+      if (!call) return;
+      activeCallsRef.current.set(p.peerId, call);
+
+      call.on('stream', (remoteStream) => {
+        attachRemoteStream(p.peerId, remoteStream);
+      });
+    });
+  }, [roomData?.players, currentId, isMicOn]);
+
+  // Apply Deafen (speaker mute) across all active remote <audio> elements
+  useEffect(() => {
+    remoteAudioRefs.current.forEach((audioEl) => {
+      if (audioEl) {
+        audioEl.muted = isDeafened;
+      }
+    });
+  }, [isDeafened, remoteStreams]);
+
+  const handleToggleMic = async () => {
+    if (!isMicOn) {
+      try {
+        let stream = localStreamRef.current;
+        if (!stream) {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          localStreamRef.current = stream;
+        }
+        stream.getAudioTracks().forEach((track) => {
+          track.enabled = true;
+        });
+        setIsMicOn(true);
+        socket.emit('toggle_mic', { roomCode: roomData.roomCode, isMuted: false });
+      } catch (err) {
+        console.error('Microphone access denied or unavailable:', err);
+        alert('Could not access microphone. Please check browser audio permissions.');
+      }
+    } else {
+      if (localStreamRef.current) {
+        localStreamRef.current.getAudioTracks().forEach((track) => {
+          track.enabled = false;
+        });
+      }
+      setIsMicOn(false);
+      socket.emit('toggle_mic', { roomCode: roomData.roomCode, isMuted: true });
+    }
+  };
+
+  const handleToggleDeafen = () => {
+    setIsDeafened((prev) => !prev);
+  };
 
   const handleCardBackChange = (e) => {
     const nextStyle = e.target.value;
@@ -57,7 +181,20 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   const isDealer = roomData.dealerId === currentId;
   const dealerName = players.find((p) => p.id === roomData.dealerId)?.username;
 
+  // Rotate players so the current user is first, then split evenly between bottom and top rows
+  const myIndex = players.findIndex((p) => p.id === currentId);
+
+  const rotatedPlayers =
+    myIndex > 0
+      ? [...players.slice(myIndex), ...players.slice(0, myIndex)]
+      : players;
+
+  const bottomCount = Math.ceil(rotatedPlayers.length / 2);
+  const bottomSeats = rotatedPlayers.slice(0, bottomCount);
+  const topSeats = rotatedPlayers.slice(bottomCount);
+
   const handleShuffle = () => socket.emit('shuffle_deck', { roomCode });
+
   const handleDeal = () => {
     const count = Math.max(1, Math.min(52, Number(dealCount) || 1));
     socket.emit('deal_cards', { roomCode, count });
@@ -135,6 +272,26 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
               <option value="classic-red">Red</option>
             </select>
           </label>
+          <button
+            onClick={handleToggleMic}
+            className={`px-3 py-1.5 rounded text-sm font-medium ${
+              isMicOn
+                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                : 'bg-slate-200 text-slate-800 hover:bg-slate-300'
+            }`}
+          >
+            {isMicOn ? 'Mic: On' : 'Mic: Muted'}
+          </button>
+          <button
+            onClick={handleToggleDeafen}
+            className={`px-3 py-1.5 rounded text-sm font-medium ${
+              isDeafened
+                ? 'bg-red-600 text-white hover:bg-red-700'
+                : 'bg-slate-200 text-slate-800 hover:bg-slate-300'
+            }`}
+          >
+            {isDeafened ? 'Audio: Muted' : 'Audio: On'}
+          </button>
           <button
             onClick={() => setIsScoreboardOpen(true)}
             className="px-3 py-1.5 rounded bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
@@ -284,7 +441,16 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
 
       {/* Shared Central Table + Real-Time Action Feed */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-9">
+        <div className="lg:col-span-9 space-y-2.5">
+          <PlayerSeats
+            seats={topSeats}
+            currentSocketId={currentId}
+            hostId={roomData.hostId}
+            dealerId={roomData.dealerId}
+            handCounts={gameState?.handCounts || {}}
+            scores={gameState?.scores || {}}
+          />
+
           <Table
             tableCards={tableCards}
             deckCount={deckCount}
@@ -298,6 +464,37 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
             onPickupCard={handlePickupCard}
             onDrawCard={handleDrawCard}
           />
+
+          <PlayerSeats
+            seats={bottomSeats}
+            currentSocketId={currentId}
+            hostId={roomData.hostId}
+            dealerId={roomData.dealerId}
+            handCounts={gameState?.handCounts || {}}
+            scores={gameState?.scores || {}}
+          />
+
+          {/* Hidden WebRTC Remote Audio Players */}
+          <div className="hidden" aria-hidden="true">
+            {Object.entries(remoteStreams).map(([remotePeerId, stream]) => (
+              <audio
+                key={remotePeerId}
+                autoPlay
+                playsInline
+                muted={isDeafened}
+                ref={(el) => {
+                  if (el) {
+                    remoteAudioRefs.current.set(remotePeerId, el);
+                    if (el.srcObject !== stream) {
+                      el.srcObject = stream;
+                    }
+                  } else {
+                    remoteAudioRefs.current.delete(remotePeerId);
+                  }
+                }}
+              />
+            ))}
+          </div>
         </div>
         <div className="lg:col-span-3">
           <ActionLog actionLog={gameState?.actionLog || []} />

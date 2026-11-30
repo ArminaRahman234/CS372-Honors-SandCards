@@ -248,7 +248,13 @@ io.on('connection', (socket) => {
     socket.join(normalizedCode);
 
     // Track player in the room memory
-    const newPlayer = { id: socket.id, username: username || 'Anonymous' };
+    const newPlayer = {
+      id: socket.id,
+      username: username || 'Anonymous',
+      peerId: null,
+      isMuted: true,
+    };
+
     const existingPlayer = room.players.find((p) => p.id === socket.id);
 
     if (!existingPlayer) {
@@ -280,6 +286,42 @@ io.on('connection', (socket) => {
     logAction(room, `${newPlayer.username} joined the room.`);
 
     broadcastGameState(normalizedCode, room);
+  });
+
+  // Event: Register a player's PeerJS ID for WebRTC voice chat
+  socket.on('register_peer', ({ roomCode, peerId }) => {
+    const normalizedCode = roomCode?.trim().toUpperCase();
+    const room = rooms.get(normalizedCode);
+    if (!room) return;
+
+    const player = room.players.find((p) => p.id === socket.id);
+    if (!player) return;
+
+    player.peerId = peerId;
+    io.to(normalizedCode).emit('room_updated', {
+      roomCode: room.code,
+      players: room.players,
+      hostId: room.hostId,
+      dealerId: room.dealerId,
+    });
+  });
+
+  // Event: Broadcast microphone mute/unmute status to room seats
+  socket.on('toggle_mic', ({ roomCode, isMuted }) => {
+    const normalizedCode = roomCode?.trim().toUpperCase();
+    const room = rooms.get(normalizedCode);
+    if (!room) return;
+
+    const player = room.players.find((p) => p.id === socket.id);
+    if (!player) return;
+
+    player.isMuted = Boolean(isMuted);
+    io.to(normalizedCode).emit('room_updated', {
+      roomCode: room.code,
+      players: room.players,
+      hostId: room.hostId,
+      dealerId: room.dealerId,
+    });
   });
 
   // Event: Shuffle remaining deck (Dealer only)
