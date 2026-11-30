@@ -662,7 +662,11 @@ io.on('connection', (socket) => {
   });
 });
 
-// Start the server using server.listen
-server.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
-});
+// Start the server only when not running inside Jest tests
+if (process.env.NODE_ENV !== 'test') {
+  server.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+}
+
+export { app, server, io, prisma, rooms };
