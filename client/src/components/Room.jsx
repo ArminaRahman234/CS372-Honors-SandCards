@@ -280,7 +280,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
             className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded text-xs sm:text-sm font-medium ${
               isMicOn
                 ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                : 'bg-slate-200 text-slate-800 hover:bg-slate-300'
+                : 'bg-red-600 text-white hover:bg-red-700'
             }`}
           >
             {isMicOn ? 'Mic: On' : 'Mic: Muted'}
@@ -290,10 +290,10 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
             className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded text-xs sm:text-sm font-medium ${
               isDeafened
                 ? 'bg-red-600 text-white hover:bg-red-700'
-                : 'bg-slate-200 text-slate-800 hover:bg-slate-300'
+                : 'bg-emerald-600 text-white hover:bg-emerald-700'
             }`}
           >
-            {isDeafened ? 'Audio: Muted' : 'Audio: On'}
+            {isDeafened ? 'Speaker: Off' : 'Speaker: On'}
           </button>
           <button
             onClick={() => setIsScoreboardOpen(true)}
