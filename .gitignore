@@ -25,3 +25,6 @@ yarn-error.log*
 # Checker for easy AI shear
 folder_structure.txt
 diff.txt
+serverstruct.txt
+wholestruct.txt
+clientstruct.txt
