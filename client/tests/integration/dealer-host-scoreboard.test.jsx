@@ -215,7 +215,7 @@ describe('Integration: Host, Dealer, Scoreboard, and Voice controls', () => {
     });
     expect(getByText('Mic: On')).toBeInTheDocument();
 
-    fireEvent.click(getByText('Audio: On'));
-    expect(getByText('Audio: Muted')).toBeInTheDocument();
+    fireEvent.click(getByText('Speaker: On'));
+    expect(getByText('Speaker: Off')).toBeInTheDocument();
   });
 });
