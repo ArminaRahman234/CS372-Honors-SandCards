@@ -43,7 +43,6 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     });
 
     peer.on('call', (call) => {
-      // Answer with our mic stream if active, or an empty stream so we can still hear them
       call.answer(localStreamRef.current || undefined);
       activeCallsRef.current.set(call.peer, call);
 
@@ -173,6 +172,11 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   }, [onLeaveRoom]);
 
   const { roomCode, players, gameState } = roomData;
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [roomCode]);
+
   const hostKey = localStorage.getItem(`hostKey_${roomCode}`);
   const isHost = Boolean(hostKey);
   const myHand = gameState?.hands?.[currentId] || [];
@@ -206,7 +210,6 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   };
 
   const handlePlayCardRandom = (cardId) => {
-    // Place played cards at a slight random offset so they don't stack identically
     const randomX = Math.floor(Math.random() * 200) - 100;
     const randomY = Math.floor(Math.random() * 100) - 50;
     socket.emit('play_card', { roomCode, cardId, x: randomX, y: randomY });
@@ -237,17 +240,17 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   const handleSaveSession = () => {
     socket.emit('save_session', { roomCode, hostKey });
   };
-  
+
   const handleKickPlayer = (targetPlayerId) => {
     socket.emit('kick_player', { roomCode, hostKey, targetPlayerId });
     setConfirmKickId(null);
   };
 
   return (
-    <div className="room-session max-w-6xl mx-auto p-5 pb-56 space-y-5">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <h2 className="text-xl font-bold">Room Code: {roomCode}</h2>
+    <div className="room-session max-w-6xl mx-auto px-3 py-4 pb-52 sm:p-5 sm:pb-56 space-y-4 sm:space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div className="flex items-center justify-between sm:justify-start gap-2">
+          <h2 className="text-lg sm:text-xl font-bold">Room Code: {roomCode}</h2>
           <button
             onClick={() => {
               navigator.clipboard?.writeText(`${window.location.origin}/room/${roomCode}`);
@@ -258,13 +261,13 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
             Copy Link
           </button>
         </div>
-        <div className="flex items-center gap-2">
-          <label className="text-sm text-slate-600 flex items-center gap-1.5">
-            Card Back:
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <label className="text-xs sm:text-sm text-slate-600 flex items-center gap-1">
+            Back:
             <select
               value={cardBack}
               onChange={handleCardBackChange}
-              className="px-2 py-1.5 rounded border border-slate-300 bg-white text-slate-800 text-sm"
+              className="px-1.5 py-1 sm:px-2 sm:py-1.5 rounded border border-slate-300 bg-white text-slate-800 text-xs sm:text-sm"
             >
               <option value="B1">Gray</option>
               <option value="B2">Pink</option>
@@ -274,7 +277,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
           </label>
           <button
             onClick={handleToggleMic}
-            className={`px-3 py-1.5 rounded text-sm font-medium ${
+            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded text-xs sm:text-sm font-medium ${
               isMicOn
                 ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                 : 'bg-slate-200 text-slate-800 hover:bg-slate-300'
@@ -284,7 +287,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
           </button>
           <button
             onClick={handleToggleDeafen}
-            className={`px-3 py-1.5 rounded text-sm font-medium ${
+            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded text-xs sm:text-sm font-medium ${
               isDeafened
                 ? 'bg-red-600 text-white hover:bg-red-700'
                 : 'bg-slate-200 text-slate-800 hover:bg-slate-300'
@@ -294,21 +297,21 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
           </button>
           <button
             onClick={() => setIsScoreboardOpen(true)}
-            className="px-3 py-1.5 rounded bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
+            className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-indigo-600 text-white text-xs sm:text-sm font-medium hover:bg-indigo-700"
           >
             Scoreboard
           </button>
           {localStorage.getItem(`hostKey_${roomCode}`) && (
             <button
               onClick={handleSaveSession}
-              className="px-3 py-1.5 rounded bg-emerald-700 text-white text-sm hover:bg-emerald-800"
+              className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-emerald-700 text-white text-xs sm:text-sm hover:bg-emerald-800"
             >
               Save Session
             </button>
           )}
           <button
             onClick={onLeaveRoom}
-            className="px-3 py-1.5 rounded bg-slate-200 text-slate-800 text-sm hover:bg-slate-300"
+            className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-slate-200 text-slate-800 text-xs sm:text-sm hover:bg-slate-300"
           >
             Leave Room
           </button>
@@ -316,10 +319,10 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
       </div>
 
       {/* Players & Controls Bar */}
-      <div className="flex flex-wrap items-start justify-between gap-4 p-4 rounded-xl bg-slate-100 border border-slate-200">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl bg-slate-100 border border-slate-200">
         <div>
-          <h3 className="font-semibold mb-1">Players Connected ({players.length}):</h3>
-          <ul className="space-y-1.5 text-sm">
+          <h3 className="font-semibold text-sm sm:text-base mb-1">Players Connected ({players.length}):</h3>
+          <ul className="space-y-1.5 text-xs sm:text-sm">
             {players.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-1.5">
                 <strong>{p.username}</strong>
@@ -386,17 +389,17 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
           </ul>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {isDealer ? (
             <>
-              <button onClick={handleShuffle} className="px-3 py-1.5 rounded bg-slate-800 text-white text-sm hover:bg-slate-700">
+              <button onClick={handleShuffle} className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-800 text-white text-xs sm:text-sm hover:bg-slate-700">
                 Shuffle Deck
               </button>
 
-              <div className="flex items-center rounded bg-amber-600 text-white text-sm overflow-hidden">
+              <div className="flex items-center rounded bg-amber-600 text-white text-xs sm:text-sm overflow-hidden">
                 <button
                   onClick={handleDeal}
-                  className="px-3 py-1.5 font-medium hover:bg-amber-700"
+                  className="px-2.5 py-1.5 sm:px-3 font-medium hover:bg-amber-700"
                 >
                   Deal
                 </button>
@@ -407,31 +410,31 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
                   value={dealCount}
                   onChange={(e) => setDealCount(e.target.value)}
                   aria-label="Number of cards to deal"
-                  className="w-12 py-1 px-1.5 text-center text-slate-900 bg-amber-50 border-x border-amber-700 focus:outline-none"
+                  className="w-11 sm:w-12 py-1 px-1 text-center text-slate-900 bg-amber-50 border-x border-amber-700 focus:outline-none"
                 />
                 <button
                   onClick={handleDeal}
-                  className="px-3 py-1.5 font-medium hover:bg-amber-700"
+                  className="px-2.5 py-1.5 sm:px-3 font-medium hover:bg-amber-700"
                 >
                   Cards
                 </button>
               </div>
 
-              <button onClick={handleDrawCard} className="px-3 py-1.5 rounded bg-slate-800 text-white text-sm hover:bg-slate-700">
+              <button onClick={handleDrawCard} className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-800 text-white text-xs sm:text-sm hover:bg-slate-700">
                 Draw 1 Card
               </button>
 
-              <button onClick={handleReset} className="px-3 py-1.5 rounded bg-red-600 text-white text-sm hover:bg-red-700">
+              <button onClick={handleReset} className="px-2.5 py-1.5 sm:px-3 rounded bg-red-600 text-white text-xs sm:text-sm hover:bg-red-700">
                 Reset Table
               </button>
             </>
           ) : (
             <>
-              <span className="px-3 py-1.5 rounded bg-slate-200 text-slate-600 text-xs">
+              <span className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-200 text-slate-600 text-xs">
                 {dealerName ? `Dealer: ${dealerName}` : 'No Dealer Assigned'}
               </span>
 
-              <button onClick={handleDrawCard} className="px-3 py-1.5 rounded bg-slate-800 text-white text-sm hover:bg-slate-700">
+              <button onClick={handleDrawCard} className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-800 text-white text-xs sm:text-sm hover:bg-slate-700">
                 Draw 1 Card
               </button>
             </>

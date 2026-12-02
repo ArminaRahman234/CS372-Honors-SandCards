@@ -1,10 +1,16 @@
 import React, { useEffect, useRef } from 'react';
 
 export default function ActionLog({ actionLog = [] }) {
+  
+  const isInitialMountRef = useRef(true);
   const bottomRef = useRef(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (isInitialMountRef.current) {
+      isInitialMountRef.current = false;
+      return;
+    }
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [actionLog]);
 
   const formatTime = (isoString) => {
@@ -21,7 +27,7 @@ export default function ActionLog({ actionLog = [] }) {
   };
 
   return (
-    <div className="rounded-2xl bg-slate-900 text-slate-100 border border-slate-700 shadow-lg flex flex-col h-[500px]">
+    <div className="rounded-2xl bg-slate-900 text-slate-100 border border-slate-700 shadow-lg flex flex-col h-[320px] sm:h-[420px] lg:h-[500px]">
       <div className="px-4 py-3 border-b border-slate-700 flex items-center justify-between">
         <h3 className="text-sm font-semibold tracking-wide uppercase text-slate-300">
           Live Action Feed
