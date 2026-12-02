@@ -111,17 +111,17 @@ export default function Lobby() {
     : [];
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white shadow-xl border border-slate-200 p-6 space-y-5">
+    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-3 sm:p-4">
+      <div className="w-full max-w-md rounded-2xl bg-white shadow-xl border border-slate-200 p-4 sm:p-6 space-y-4 sm:space-y-5">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">SandCards</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">SandCards</h1>
+          <p className="text-xs sm:text-sm text-slate-500">
             Real-time multiplayer tabletop card sandbox
           </p>
         </div>
 
         {savedPreview && (
-          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+          <div className="p-3 sm:p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
             <div className="font-semibold text-emerald-800">
               Saved Session Loaded: Room {savedPreview.roomCode}
             </div>
@@ -130,7 +130,7 @@ export default function Lobby() {
               {savedPreview.gameState?.tableCards?.length ?? 0} cards
             </div>
             {savedPlayerNames.length > 0 && (
-              <div>
+              <div className="break-words">
                 Saved seats: <strong>{savedPlayerNames.join(', ')}</strong> (enter your exact name to restore your hand & score)
               </div>
             )}
@@ -138,13 +138,13 @@ export default function Lobby() {
         )}
 
         {error && (
-          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 break-words">
             {error}
           </div>
         )}
 
         <div>
-          <label htmlFor="username" className="block text-sm font-medium text-slate-700 mb-1">
+          <label htmlFor="username" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
             Display Name
           </label>
           <input
@@ -157,8 +157,8 @@ export default function Lobby() {
           />
         </div>
 
-        <form onSubmit={handleJoinRoom} className="space-y-2.5">
-          <label htmlFor="roomCode" className="block text-sm font-medium text-slate-700">
+        <form onSubmit={handleJoinRoom} className="space-y-2">
+          <label htmlFor="roomCode" className="block text-xs sm:text-sm font-medium text-slate-700">
             Join or Resume by Room Code
           </label>
           <div className="flex gap-2">
@@ -171,20 +171,20 @@ export default function Lobby() {
                 const urlMatch = raw.match(/\/room\/([A-Za-z0-9]{4,10})/i);
                 setJoinCode((urlMatch ? urlMatch[1] : raw).toUpperCase().slice(0, 6));
               }}
-              placeholder="e.g. 8306F3 or room link"
-              className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              placeholder="e.g. 8306F3 or link"
+              className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+              className="shrink-0 px-3 sm:px-4 py-2 rounded-lg bg-slate-900 text-white text-xs sm:text-sm font-medium hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
             >
               {savedPreview ? 'Resume Room' : 'Join Room'}
             </button>
           </div>
         </form>
 
-        <div className="relative flex py-1 items-center">
+        <div className="relative flex py-0.5 sm:py-1 items-center">
           <div className="flex-grow border-t border-slate-200" />
           <span className="flex-shrink mx-3 text-xs uppercase text-slate-400">or</span>
           <div className="flex-grow border-t border-slate-200" />

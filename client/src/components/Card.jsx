@@ -10,9 +10,9 @@ export function CardBack({ backStyle = 'B1' }) {
 
     return (
       <div
-        className={`w-20 h-28 rounded-lg border-2 border-white ${
+        className={`w-14 h-20 sm:w-20 sm:h-28 rounded-lg border-2 border-white ${
           backStyle === 'classic-red' ? 'bg-red-900' : 'bg-blue-900'
-        } p-1.5 flex items-center justify-center`}
+        } p-1 sm:p-1.5 flex items-center justify-center`}
       >
         <div className={`w-full h-full rounded border ${bgClass}`} />
       </div>
@@ -49,7 +49,7 @@ export default function Card({
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       onPointerDown={onPointerDown}
-      className={`w-20 select-none cursor-pointer rounded-lg shadow-md transition-transform ${className}`}
+      className={`w-14 sm:w-20 select-none cursor-pointer rounded-lg shadow-md transition-transform ${className}`}
     >
       {isFaceUp ? (
         <CardSvg style={{ width: '100%', height: 'auto', display: 'block' }} />

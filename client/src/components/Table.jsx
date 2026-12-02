@@ -82,8 +82,8 @@ export default function Table({
 
       if (!isOverHand && tableRef.current) {
         // Card is w-20 (80px wide, ~112px tall); keep full card inside inner felt
-        const maxX = Math.max(0, Math.floor(tableRef.current.clientWidth / 2 - 44));
-        const maxY = Math.max(0, Math.floor(tableRef.current.clientHeight / 2 - 60));
+        const maxX = Math.max(0, Math.floor(tableRef.current.clientWidth / 2 - 32));
+        const maxY = Math.max(0, Math.floor(tableRef.current.clientHeight / 2 - 44));
         nextX = Math.max(-maxX, Math.min(maxX, nextX));
         nextY = Math.max(-maxY, Math.min(maxY, nextY));
       }
@@ -137,8 +137,8 @@ export default function Table({
       let finalY = Math.round(drag.origY + (e.clientY - drag.startPointerY));
 
       if (tableRef.current) {
-        const maxX = Math.max(0, Math.floor(tableRef.current.clientWidth / 2 - 44));
-        const maxY = Math.max(0, Math.floor(tableRef.current.clientHeight / 2 - 60));
+        const maxX = Math.max(0, Math.floor(tableRef.current.clientWidth / 2 - 32));
+        const maxY = Math.max(0, Math.floor(tableRef.current.clientHeight / 2 - 44));
         finalX = Math.max(-maxX, Math.min(maxX, finalX));
         finalY = Math.max(-maxY, Math.min(maxY, finalY));
       }
@@ -166,13 +166,16 @@ export default function Table({
   return (
     <div
       ref={tableRef}
-      className={`relative w-full h-[500px] rounded-3xl bg-emerald-800 border-8 border-amber-900 shadow-inner select-none ${
+      className={`relative w-full h-[320px] sm:h-[420px] lg:h-[500px] rounded-3xl bg-emerald-800 border-8 border-amber-900 shadow-inner select-none ${
         draggingCard ? 'overflow-visible z-40' : 'overflow-hidden'
       }`}
     >
       {/* Subtle table instructions */}
-      <div className="absolute top-3 left-4 text-xs text-emerald-100/80 pointer-events-none">
-        Click deck to draw • Drag cards to move • Click card to flip • Double-click card to pick up
+      <div className="absolute top-2.5 left-3 right-3 sm:top-3 sm:left-4 text-[11px] sm:text-xs text-emerald-100/80 pointer-events-none">
+        <span className="sm:hidden">Tap deck to draw • Drag to move • Tap to flip • Double-tap to pick up</span>
+        <span className="hidden sm:inline">
+          Click deck to draw • Drag cards to move • Click card to flip • Double-click card to pick up
+        </span>
       </div>
 
       {/* Center Deck Pile */}
@@ -184,12 +187,12 @@ export default function Table({
         }`}
         style={{ zIndex: 0 }}
       >
-        <div className="relative w-20">
+        <div className="relative w-14 sm:w-20">
           {deckCount > 0 ? (
             <>
               {deckCount > 1 && (
                 <div
-                  className={`absolute top-1 left-1 w-20 rounded-lg shadow transition-transform duration-300 ease-in-out ${
+                  className={`absolute top-1 left-1 w-14 sm:w-20 rounded-lg shadow transition-transform duration-300 ease-in-out ${
                     isShuffling ? 'translate-x-5 rotate-6' : 'translate-x-0 rotate-0'
                   }`}
                 >
@@ -197,7 +200,7 @@ export default function Table({
                 </div>
               )}
               <div
-                className={`relative w-20 rounded-lg shadow-lg transition-transform duration-300 ease-in-out ${
+                className={`relative w-14 sm:w-20 rounded-lg shadow-lg transition-transform duration-300 ease-in-out ${
                   isShuffling ? '-translate-x-5 -rotate-6 scale-105' : 'translate-x-0 rotate-0 scale-100'
                 }`}
               >
@@ -205,7 +208,7 @@ export default function Table({
               </div>
             </>
           ) : (
-            <div className="w-20 h-28 rounded-lg border-2 border-dashed border-emerald-300/50 flex items-center justify-center text-xs text-emerald-200">
+            <div className="w-14 h-20 sm:w-20 sm:h-28 rounded-lg border-2 border-dashed border-emerald-300/50 flex items-center justify-center text-xs text-emerald-200">
               Empty
             </div>
           )}
