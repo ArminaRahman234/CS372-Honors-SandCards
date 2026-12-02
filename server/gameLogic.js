@@ -66,10 +66,12 @@ export function playCardToTable(gameState, playerId, cardId, x = 0, y = 0) {
   if (index === -1) return;
 
   const [card] = hand.splice(index, 1);
+  const maxZ = gameState.tableCards.reduce((max, c) => Math.max(max, c.zIndex || 1), 0);
+
   card.x = x;
   card.y = y;
   card.faceUp = false; // Cards played to the table start face-down until flipped/revealed
-  card.zIndex = gameState.tableCards.length + 1;
+  card.zIndex = maxZ + 1;
   gameState.tableCards.push(card);
 }
 

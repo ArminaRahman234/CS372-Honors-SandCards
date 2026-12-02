@@ -219,7 +219,9 @@ export default function Table({
       </div>
 
       {/* Shared Table Cards */}
-      {tableCards.map((card) => {
+      {[...tableCards]
+        .sort((a, b) => (a.zIndex || 1) - (b.zIndex || 1))
+        .map((card) => {
         const isBeingDragged = draggingCard?.id === card.id;
         const posX = isBeingDragged ? draggingCard.x : card.x || 0;
         const posY = isBeingDragged ? draggingCard.y : card.y || 0;
