@@ -50,9 +50,11 @@ describe('Lobby', () => {
     });
     fireEvent.click(getByRole('button', { name: /create new table/i }));
 
+    const expectedServerUrl = import.meta.env.VITE_SERVER_URL || 'http://localhost:4000';
+
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
-        'http://localhost:4000/api/rooms/create',
+        `${expectedServerUrl}/api/rooms/create`,
         expect.objectContaining({ method: 'POST' })
       );
     });
