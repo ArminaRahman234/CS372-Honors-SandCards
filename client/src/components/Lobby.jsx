@@ -3,7 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { io } from 'socket.io-client';
 
 // Export shared socket instance
-export const socket = io('http://localhost:4000');
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:4000';
+export const socket = io(SERVER_URL);
 
 function getRoomCodeFromPath() {
   const match = window.location.pathname.match(/^\/room\/([A-Za-z0-9]{4,10})\/?$/);
@@ -34,7 +35,7 @@ export default function Lobby() {
     if (!pathCode) return;
 
     let cancelled = false;
-    fetch(`http://localhost:4000/api/rooms/${pathCode}`)
+    fetch(`${SERVER_URL}/api/rooms/${pathCode}`)
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok || !data.success) {
@@ -65,7 +66,7 @@ export default function Lobby() {
     setError(null);
 
     try {
-      const response = await fetch('http://localhost:4000/api/rooms/create', {
+      const response = await fetch(`${SERVER_URL}/api/rooms/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
