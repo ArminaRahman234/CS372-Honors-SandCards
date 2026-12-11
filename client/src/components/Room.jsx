@@ -29,6 +29,13 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   const [isDeafened, setIsDeafened] = useState(false);
   const [remoteStreams, setRemoteStreams] = useState({});
 
+  const logVoiceDebug = (event, payload = {}) => {
+    const entry = { ts: new Date().toISOString().slice(11, 23), event, ...payload };
+    console.log('[SandCards-Voice]', entry);
+    window.__sandcardsVoiceLogs = window.__sandcardsVoiceLogs || [];
+    window.__sandcardsVoiceLogs.push(entry);
+  };
+
   const attachRemoteStream = (remotePeerId, stream) => {
     setRemoteStreams((prev) => ({ ...prev, [remotePeerId]: stream }));
   };
@@ -39,24 +46,46 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     peerRef.current = peer;
 
     peer.on('open', (id) => {
+      logVoiceDebug('peer_open', { id });
       setMyPeerId(id);
     });
 
+    peer.on('error', (err) => {
+      logVoiceDebug('peer_error', { type: err?.type, message: err?.message });
+    });
+
+    peer.on('disconnected', () => {
+      logVoiceDebug('peer_disconnected');
+    });
+
     peer.on('call', (call) => {
+      logVoiceDebug('incoming_call', {
+        fromPeer: call.peer,
+        hasLocalStream: Boolean(localStreamRef.current),
+      });
       call.answer(localStreamRef.current || undefined);
       activeCallsRef.current.set(call.peer, call);
 
       call.on('stream', (remoteStream) => {
+        logVoiceDebug('remote_stream_received', {
+          fromPeer: call.peer,
+          audioTracks: remoteStream.getAudioTracks().length,
+        });
         attachRemoteStream(call.peer, remoteStream);
       });
 
       call.on('close', () => {
+        logVoiceDebug('call_closed', { peer: call.peer });
         activeCallsRef.current.delete(call.peer);
         setRemoteStreams((prev) => {
           const next = { ...prev };
           delete next[call.peer];
           return next;
         });
+      });
+
+      call.on('error', (err) => {
+        logVoiceDebug('call_error', { peer: call.peer, message: err?.message });
       });
     });
 
@@ -491,6 +520,15 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
                     if (el.srcObject !== stream) {
                       el.srcObject = stream;
                     }
+                    el.play()
+                      .then(() => logVoiceDebug('audio_playing', { remotePeerId }))
+                      .catch((err) =>
+                        logVoiceDebug('audio_play_failed', {
+                          remotePeerId,
+                          name: err?.name,
+                          message: err?.message,
+                        })
+                      );
                   } else {
                     remoteAudioRefs.current.delete(remotePeerId);
                   }
