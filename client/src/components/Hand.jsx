@@ -76,8 +76,8 @@ export default function Hand({
 
       if (insideTable) {
         const isSmallScreen = window.innerWidth < 640;
-        const halfCardW = isSmallScreen ? 32 : 44;
-        const halfCardH = isSmallScreen ? 44 : 60;
+        const halfCardW = isSmallScreen ? 28 : 40;
+        const halfCardH = isSmallScreen ? 39 : 56;
         const centerX = rect.left + rect.width / 2;
         const centerY = rect.top + rect.height / 2;
         const maxX = Math.max(0, Math.floor(rect.width / 2 - halfCardW));
@@ -91,19 +91,21 @@ export default function Hand({
     }
   };
 
+  const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 640;
+
   return (
     <>
       {/* Fixed Bottom Private Hand Overlay */}
       <div
         ref={handRef}
-        className={`fixed bottom-0 inset-x-0 z-50 transition-colors border-t-2 shadow-2xl px-3 py-2 sm:px-6 sm:py-3 ${
+        className={`fixed bottom-0 inset-x-0 z-50 transition-colors border-t-2 shadow-2xl px-2.5 py-2 sm:px-6 sm:py-2.5 ${
           isDropTarget
             ? 'bg-emerald-900/95 border-emerald-400'
             : 'bg-slate-900/95 border-slate-700'
         } backdrop-blur-sm`}
       >
         <div className="max-w-6xl mx-auto">
-          <div className="flex items-center justify-between mb-1.5 sm:mb-2">
+          <div className="flex items-center justify-between mb-1">
             <h3 className="text-xs sm:text-sm font-semibold text-slate-100">
               Your Private Hand ({hand.length})
               <span className="hidden sm:inline ml-2 text-xs font-normal text-slate-400">
@@ -118,11 +120,11 @@ export default function Hand({
           </div>
 
           {hand.length === 0 ? (
-            <p className="text-xs text-slate-400 py-3 sm:py-4">
+            <p className="text-xs text-slate-400 py-2.5 sm:py-3">
               Your hand is empty. Click the center deck or wait for the dealer to deal.
             </p>
           ) : (
-            <div className="flex justify-center items-end overflow-visible pb-4 sm:pb-6 pt-3 sm:pt-5 px-3 sm:px-6">
+            <div className="flex justify-center items-end overflow-visible pb-2.5 sm:pb-4 pt-3 sm:pt-4 px-2 sm:px-6">
               {hand.map((card, index) => {
                 const isDraggingThis = draggingCard?.card.id === card.id;
                 const total = hand.length;
@@ -130,16 +132,24 @@ export default function Hand({
                 // Normalized position from -1 (leftmost) to +1 (rightmost)
                 const t = half > 0 ? (index - half) / half : 0;
 
-                // Total angular spread grows gently with hand size, capped at 56deg (-28 to +28)
-                const maxAngle = Math.min(28, half * 4);
+                // Total angular spread grows gently with hand size, capped cleanly for small/large screens
+                const angleCap = isCompactViewport ? 22 : 28;
+                const maxAngle = Math.min(angleCap, half * 3.5);
                 const rotateDeg = t * maxAngle;
 
-                // Smooth parabolic arc (t^2) so outer cards curve down naturally
-                const maxArcY = Math.min(28, half * 3);
+                // Smooth parabolic arc (t^2) so outer cards curve down naturally without clipping
+                const arcCap = isCompactViewport ? 16 : 24;
+                const maxArcY = Math.min(arcCap, half * 2.5);
                 const arcY = t * t * maxArcY;
 
-                // Tighten overlap dynamically when holding lots of cards
-                const overlapPx = total <= 7 ? 14 : Math.min(46, Math.round(14 + (total - 7) * 1.5));
+                // Tighten overlap dynamically on narrow screens or larger hands
+                const baseOverlap = isCompactViewport ? 22 : 14;
+                const maxOverlap = isCompactViewport ? 48 : 46;
+                const stepOverlap = isCompactViewport ? 2.2 : 1.5;
+                const overlapPx =
+                  total <= 5
+                    ? baseOverlap
+                    : Math.min(maxOverlap, Math.round(baseOverlap + (total - 5) * stepOverlap));
 
                 return (
                   <div

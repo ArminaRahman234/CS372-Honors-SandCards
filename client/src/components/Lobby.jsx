@@ -268,7 +268,7 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
   const previewRoomName = savedPreview?.roomName || savedPreview?.gameState?.roomName || '';
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-3 sm:p-4">
+    <div className="min-h-dvh w-full overflow-x-hidden bg-slate-100 flex items-center justify-center p-3 sm:p-4">
       <div
         className={`w-full ${
           user ? 'max-w-4xl' : 'max-w-md'
@@ -497,7 +497,7 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
                   No linked games yet. Create a table or join one with a room code to save it here.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-96 overflow-y-auto pr-0.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[45dvh] sm:max-h-96 overflow-y-auto pr-0.5">
                   {userHomes.map((game) => {
                     const isHostRole = game.role === 'HOST';
                     const formattedDate = formatLastPlayed(game.lastPlayedAt);

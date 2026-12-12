@@ -46,6 +46,7 @@ export default function Card({
 
   return (
     <div
+      data-card-piece="true"
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       onPointerDown={onPointerDown}

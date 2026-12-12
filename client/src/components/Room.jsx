@@ -576,11 +576,11 @@ export default function Room({
 
   return (
     <div
-      className={`w-full min-h-screen ${
+      className={`w-full min-h-dvh overflow-x-hidden ${
         SCREEN_BACKDROPS[tableTheme] || SCREEN_BACKDROPS.emerald
       } transition-colors duration-200`}
     >
-      <div className="room-session max-w-6xl mx-auto px-3 py-4 pb-52 sm:p-5 sm:pb-56 space-y-4 sm:space-y-5">
+      <div className="room-session max-w-6xl mx-auto px-3 py-3 pb-40 sm:px-5 sm:py-4 sm:pb-44 space-y-3 sm:space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2">
             {displayRoomName && (
@@ -649,10 +649,10 @@ export default function Room({
         </div>
 
         {/* Players & Controls Bar */}
-        <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl bg-slate-100 border border-slate-200">
+        <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3 p-2.5 sm:p-3.5 rounded-xl bg-slate-100 border border-slate-200">
           <div>
-            <h3 className="font-semibold text-sm sm:text-base mb-1">Players Connected ({players.length}):</h3>
-            <ul className="space-y-1.5 text-xs sm:text-sm">
+            <h3 className="font-semibold text-xs sm:text-sm mb-1">Players Connected ({players.length}):</h3>
+            <ul className="space-y-1 text-xs">
               {players.map((p) => {
                 const isPlayerSpeaking = speakingPlayerIds.includes(p.id);
 
@@ -781,19 +781,20 @@ export default function Room({
           </div>
         </div>
 
-        {/* Shared Central Table + Real-Time Action Feed */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          <div className="lg:col-span-9 space-y-2.5">
-            <PlayerSeats
-              seats={topSeats}
-              currentSocketId={currentId}
-              hostId={roomData.hostId}
-              dealerId={roomData.dealerId}
-              handCounts={gameState?.handCounts || {}}
-              scores={gameState?.scores || {}}
-              speakingPlayerIds={speakingPlayerIds}
-            />
+        {/* Top Player Seats */}
+        <PlayerSeats
+          seats={topSeats}
+          currentSocketId={currentId}
+          hostId={roomData.hostId}
+          dealerId={roomData.dealerId}
+          handCounts={gameState?.handCounts || {}}
+          scores={gameState?.scores || {}}
+          speakingPlayerIds={speakingPlayerIds}
+        />
 
+        {/* Shared Central Table + Single Live Action Feed */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
+          <div className="lg:col-span-9">
             <Table
               tableCards={tableCards}
               deckCount={deckCount}
@@ -819,44 +820,46 @@ export default function Room({
               onPickupCards={handlePickupCards}
               onDrawCard={handleDrawCard}
             />
-
-            <PlayerSeats
-              seats={bottomSeats}
-              currentSocketId={currentId}
-              hostId={roomData.hostId}
-              dealerId={roomData.dealerId}
-              handCounts={gameState?.handCounts || {}}
-              scores={gameState?.scores || {}}
-              speakingPlayerIds={speakingPlayerIds}
-            />
-
-            {/* Hidden WebRTC Remote Audio Players */}
-            <div className="hidden" aria-hidden="true">
-              {Object.entries(remoteStreams).map(([remotePeerId, stream]) => (
-                <audio
-                  key={remotePeerId}
-                  autoPlay
-                  playsInline
-                  muted={isDeafened}
-                  ref={(el) => {
-                    if (el) {
-                      remoteAudioRefs.current.set(remotePeerId, el);
-                      el.volume = 1;
-                      if (el.srcObject !== stream) {
-                        el.srcObject = stream;
-                      }
-                      el.play().catch(() => {});
-                    } else {
-                      remoteAudioRefs.current.delete(remotePeerId);
-                    }
-                  }}
-                />
-              ))}
-            </div>
           </div>
-          <div className="lg:col-span-3">
+
+          <div className="lg:col-span-3 h-[340px] sm:h-[380px]">
             <ActionLog actionLog={gameState?.actionLog || []} />
           </div>
+        </div>
+
+        {/* Bottom Player Seats */}
+        <PlayerSeats
+          seats={bottomSeats}
+          currentSocketId={currentId}
+          hostId={roomData.hostId}
+          dealerId={roomData.dealerId}
+          handCounts={gameState?.handCounts || {}}
+          scores={gameState?.scores || {}}
+          speakingPlayerIds={speakingPlayerIds}
+        />
+
+        {/* Hidden WebRTC Remote Audio Players */}
+        <div className="hidden" aria-hidden="true">
+          {Object.entries(remoteStreams).map(([remotePeerId, stream]) => (
+            <audio
+              key={remotePeerId}
+              autoPlay
+              playsInline
+              muted={isDeafened}
+              ref={(el) => {
+                if (el) {
+                  remoteAudioRefs.current.set(remotePeerId, el);
+                  el.volume = 1;
+                  if (el.srcObject !== stream) {
+                    el.srcObject = stream;
+                  }
+                  el.play().catch(() => {});
+                } else {
+                  remoteAudioRefs.current.delete(remotePeerId);
+                }
+              }}
+            />
+          ))}
         </div>
 
         {/* Interactive Scoreboard Modal */}
