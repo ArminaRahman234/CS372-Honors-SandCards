@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import Peer from 'peerjs';
 import { socket } from './Lobby';
 import Table from './Table';
@@ -34,6 +35,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   const [isMicOn, setIsMicOn] = useState(false);
   const [isDeafened, setIsDeafened] = useState(true);
   const [remoteStreams, setRemoteStreams] = useState({});
+  const [isQrOpen, setIsQrOpen] = useState(false);
 
   const attachRemoteStream = (remotePeerId, stream) => {
     setRemoteStreams((prev) => ({ ...prev, [remotePeerId]: stream }));
@@ -372,6 +374,12 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
           >
             Copy Link
           </button>
+          <button
+            onClick={() => setIsQrOpen(true)}
+            className="px-2.5 py-1 rounded bg-slate-800 text-white text-xs font-medium hover:bg-slate-700"
+          >
+            QR Code
+          </button>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <label className="text-xs sm:text-sm text-slate-600 flex items-center gap-1">
@@ -629,6 +637,51 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
         isDealer={isDealer}
         onScoreChange={handleScoreChange}
       />
+
+      {/* QR Code Share Modal */}
+      {isQrOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          onClick={() => setIsQrOpen(false)}
+        >
+          <div
+            className="w-full max-w-xs rounded-2xl bg-white shadow-2xl border border-slate-200 p-5 text-center space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Scan to Join</h3>
+              <button
+                type="button"
+                onClick={() => setIsQrOpen(false)}
+                className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-xs font-medium hover:bg-slate-200"
+              >
+                Close
+              </button>
+            </div>
+
+            {displayRoomName && (
+              <div className="text-sm font-semibold text-slate-800">{displayRoomName}</div>
+            )}
+
+            <div className="inline-flex p-3 rounded-xl bg-white border border-slate-200 shadow-sm">
+              <QRCodeSVG
+                value={`${window.location.origin}/room/${roomCode}`}
+                size={180}
+                level="M"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="text-xs font-mono font-bold tracking-wider text-slate-800">
+                Code: {roomCode}
+              </div>
+              <div className="text-[11px] text-slate-500 break-all">
+                {`${window.location.origin}/room/${roomCode}`}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Fixed Bottom Private Hand Overlay */}
       <Hand
