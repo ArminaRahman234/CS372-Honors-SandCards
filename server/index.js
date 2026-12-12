@@ -76,7 +76,6 @@ app.use(
 );
 
 app.use(express.json());
-app.use(express.json());
 app.use('/api/auth', authRouter);
 
 // In-memory storage for active room sessions
@@ -98,6 +97,81 @@ async function saveRoomState(roomCode, gameState) {
     console.error(`Failed to persist state for room ${roomCode}:`, error);
   }
 }
+
+async function recordUserHome({ userId, roomId, role = 'PLAYER' }) {
+  if (!userId || !roomId) return;
+
+  try {
+    const existing = await prisma.userHome.findUnique({
+      where: {
+        userId_roomId: {
+          userId,
+          roomId,
+        },
+      },
+    });
+
+    const effectiveRole = existing?.role === 'HOST' || role === 'HOST' ? 'HOST' : 'PLAYER';
+
+    await prisma.userHome.upsert({
+      where: {
+        userId_roomId: {
+          userId,
+          roomId,
+        },
+      },
+      update: {
+        role: effectiveRole,
+        lastPlayedAt: new Date(),
+      },
+      create: {
+        userId,
+        roomId,
+        role: effectiveRole,
+        lastPlayedAt: new Date(),
+      },
+    });
+  } catch (error) {
+    console.error(`Failed to record UserHome for user ${userId} in room ${roomId}:`, error);
+  }
+}
+
+// GET /api/users/:userId/home — List rooms hosted or played by a signed-in user
+app.get('/api/users/:userId/home', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!userId) {
+      return res.status(400).json({ success: false, message: 'User ID is required.' });
+    }
+
+    const memberships = await prisma.userHome.findMany({
+      where: { userId },
+      orderBy: { lastPlayedAt: 'desc' },
+      include: {
+        room: true,
+      },
+    });
+
+    const userHomes = memberships.map((m) => ({
+      roomId: m.roomId,
+      roomName: sanitizeRoomName(m.room?.tableState?.roomName) || '',
+      role: m.role,
+      lastPlayedAt: m.lastPlayedAt,
+      deckCount: Array.isArray(m.room?.tableState?.deck) ? m.room.tableState.deck.length : 0,
+      tableCardCount: Array.isArray(m.room?.tableState?.tableCards)
+        ? m.room.tableState.tableCards.length
+        : 0,
+    }));
+
+    return res.json({
+      success: true,
+      rooms: userHomes,
+    });
+  } catch (error) {
+    console.error('Error fetching user home:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load user home.' });
+  }
+});
 
 // Broadcast gameState to each player in the room while keeping other players' hands private
 function broadcastGameState(roomCode, room) {
@@ -149,6 +223,7 @@ app.post('/api/rooms/create', async (req, res) => {
 
     const hostKey = crypto.randomBytes(32).toString('hex');
     const requestedRoomName = sanitizeRoomName(req.body?.roomName);
+    const creatorUserId = req.body?.userId || null;
 
     const initialState = {
       ...createInitialGameState(),
@@ -177,6 +252,12 @@ app.post('/api/rooms/create', async (req, res) => {
     };
 
     rooms.set(roomCode, newRoom);
+
+    await recordUserHome({
+      userId: creatorUserId,
+      roomId: newRoom.code,
+      role: 'HOST',
+    });
 
     return res.status(201).json({
       success: true,
@@ -269,7 +350,7 @@ io.on('connection', (socket) => {
   console.log(`Client connected: ${socket.id}`);
 
   // Event: Player joins a room
-  socket.on('join_room', async ({ roomCode, username, roomName }) => {
+  socket.on('join_room', async ({ roomCode, username, roomName, userId }) => {
     const normalizedCode = roomCode?.trim().toUpperCase();
     let room = rooms.get(normalizedCode);
 
@@ -315,6 +396,12 @@ io.on('connection', (socket) => {
       room.gameState.roomName = cleanedRoomName;
     }
 
+    await recordUserHome({
+      userId,
+      roomId: normalizedCode,
+      role: 'PLAYER',
+    });
+
     // Join the Socket.io room channel
     socket.join(normalizedCode);
 
@@ -358,6 +445,18 @@ io.on('connection', (socket) => {
     logAction(room, `${newPlayer.username} joined the room.`);
 
     broadcastGameState(normalizedCode, room);
+  });
+
+  // Event: Associate current room with a user who signed in mid-session
+  socket.on('link_user_home', async ({ roomCode, userId }) => {
+    const normalizedCode = roomCode?.trim().toUpperCase();
+    if (!normalizedCode || !userId) return;
+
+    await recordUserHome({
+      userId,
+      roomId: normalizedCode,
+      role: 'PLAYER',
+    });
   });
 
   // Event: Register a player's PeerJS ID for WebRTC voice chat
@@ -682,7 +781,7 @@ io.on('connection', (socket) => {
     saveRoomState(roomCode, room.gameState);
   });
 
-  /// Event: Adjust a player's score in Custom Score Tracking (Dealer only)
+  // Event: Adjust a player's score in Custom Score Tracking (Dealer only)
   socket.on('update_score', ({ roomCode, targetPlayerId, delta }) => {
     const room = rooms.get(roomCode);
     if (!room) return;

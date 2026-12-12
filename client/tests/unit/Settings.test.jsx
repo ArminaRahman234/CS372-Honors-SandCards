@@ -1,8 +1,18 @@
 import { render, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const { mockGoogleLogout } = vi.hoisted(() => ({
+const { mockSocket, mockGoogleLogout } = vi.hoisted(() => ({
+  mockSocket: {
+    id: 'sock-1',
+    on: vi.fn(),
+    off: vi.fn(),
+    emit: vi.fn(),
+  },
   mockGoogleLogout: vi.fn(),
+}));
+
+vi.mock('socket.io-client', () => ({
+  io: vi.fn(() => mockSocket),
 }));
 
 vi.mock('@react-oauth/google', () => ({
@@ -143,6 +153,35 @@ describe('Settings', () => {
     fireEvent.click(getByRole('button', { name: 'Sign out' }));
     expect(mockGoogleLogout).toHaveBeenCalledTimes(1);
     expect(defaultProps.onLogout).toHaveBeenCalledTimes(1);
+  });
+
+  it('links the current room to the signed-in user via link_user_home after Google sign-in', async () => {
+    const signedInUser = {
+      id: 'u-42',
+      name: 'Armina Rahman',
+      email: 'armina@example.com',
+      avatarUrl: null,
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ success: true, user: signedInUser }),
+      })
+    );
+
+    const { getByRole } = render(<Settings {...defaultProps} />);
+
+    fireEvent.click(getByRole('button', { name: 'Trigger Google Success' }));
+
+    await waitFor(() => {
+      expect(defaultProps.onLoginSuccess).toHaveBeenCalledWith(signedInUser);
+      expect(mockSocket.emit).toHaveBeenCalledWith('link_user_home', {
+        roomCode: 'SET123',
+        userId: 'u-42',
+      });
+    });
   });
 
   it('hides Save Session for non-hosts and triggers Leave Room cleanly', () => {

@@ -44,14 +44,16 @@ router.post('/google', async (req, res) => {
     const avatarUrl = payload.picture || null;
 
     const user = await prisma.user.upsert({
-      where: { googleSub },
+      where: {
+        googleId: googleSub,
+      },
       update: {
         email,
         name,
         avatarUrl,
       },
       create: {
-        googleSub,
+        googleId: googleSub,
         email,
         name,
         avatarUrl,

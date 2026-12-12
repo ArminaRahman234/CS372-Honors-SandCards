@@ -81,6 +81,7 @@ describe('Lobby', () => {
       roomCode: 'AB12CD',
       username: 'Armina',
       roomName: '',
+      userId: null,
     });
   });
 
@@ -102,6 +103,7 @@ describe('Lobby', () => {
     expect(mockSocket.emit).toHaveBeenCalledWith('join_room', {
       roomCode: 'XY98Z7',
       username: 'Player1',
+      userId: null,
     });
   });
 
@@ -139,6 +141,64 @@ describe('Lobby', () => {
     errorHandler('Room is full.');
     await waitFor(() => {
       expect(getByText('Room is full.')).toBeInTheDocument();
+    });
+  });
+
+  it('loads and renders UserHome games for signed-in users and emits join_room on resume', async () => {
+    const signedInUser = {
+      id: 'u-1',
+      name: 'Armina Rahman',
+      email: 'armina@example.com',
+    };
+
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        rooms: [
+          {
+            roomId: 'EUCH01',
+            roomName: 'Friday Night Euchre',
+            role: 'HOST',
+            lastPlayedAt: '2026-12-12T18:30:00.000Z',
+            deckCount: 24,
+            tableCardCount: 4,
+          },
+          {
+            roomId: 'POKR02',
+            roomName: '',
+            role: 'PLAYER',
+            lastPlayedAt: '2026-12-11T20:00:00.000Z',
+            deckCount: 40,
+            tableCardCount: 12,
+          },
+        ],
+      }),
+    });
+
+    const { getByText, getByRole } = renderLobby({ user: signedInUser });
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        `${SERVER_URL}/api/users/u-1/home`
+      );
+    });
+
+    await waitFor(() => {
+      expect(getByText('Your Games')).toBeInTheDocument();
+      expect(getByText('Friday Night Euchre')).toBeInTheDocument();
+      expect(getByText('Room POKR02')).toBeInTheDocument();
+      expect(getByText('Host')).toBeInTheDocument();
+      expect(getByText('Player')).toBeInTheDocument();
+      expect(getByText('Deck: 24 • Table: 4')).toBeInTheDocument();
+    });
+
+    fireEvent.click(getByRole('button', { name: /Friday Night Euchre/i }));
+
+    expect(mockSocket.emit).toHaveBeenCalledWith('join_room', {
+      roomCode: 'EUCH01',
+      username: 'Armina Rahman',
+      userId: 'u-1',
     });
   });
 });
