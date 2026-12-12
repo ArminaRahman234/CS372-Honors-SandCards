@@ -7,11 +7,19 @@ import PlayerSeats from './PlayerSeats';
 import Hand from './Hand';
 import Scoreboard from './Scoreboard';
 import ActionLog from './ActionLog';
+import Settings from './Settings';
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
 ];
+
+const SCREEN_BACKDROPS = {
+  emerald: 'bg-emerald-950/[0.16]',
+  ocean: 'bg-sky-950/[0.18]',
+  burgundy: 'bg-rose-950/[0.18]',
+  slate: 'bg-slate-900/[0.16]',
+};
 
 export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   const currentId = mySocketId || socket.id;
@@ -21,11 +29,25 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
 
   const [isHandDropTarget, setIsHandDropTarget] = useState(false);
   const [isScoreboardOpen, setIsScoreboardOpen] = useState(false);
-  
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
   const [cardBack, setCardBack] = useState(
     () => localStorage.getItem('sandcards_cardBack') || 'B1'
   );
-  
+
+  const [tableTheme, setTableTheme] = useState(
+    () => localStorage.getItem('sandcards_tableTheme') || 'emerald'
+  );
+  const [tableOpacity, setTableOpacity] = useState(
+    () => Number(localStorage.getItem('sandcards_tableOpacity') ?? 100)
+  );
+  const [tableShape, setTableShape] = useState(
+    () => localStorage.getItem('sandcards_tableShape') || 'rounded'
+  );
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(
+    () => localStorage.getItem('sandcards_multiSelectMode') === 'true'
+  );
+
   const [dealCount, setDealCount] = useState(5);
   const [confirmKickId, setConfirmKickId] = useState(null);
 
@@ -42,7 +64,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   const [isDeafened, setIsDeafened] = useState(true);
   const [remoteStreams, setRemoteStreams] = useState({});
   const [speakingPlayerIds, setSpeakingPlayerIds] = useState([]);
-  
+
   const [isQrOpen, setIsQrOpen] = useState(false);
 
   const attachRemoteStream = (remotePeerId, stream) => {
@@ -200,7 +222,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
       }
     });
   }, [isDeafened, remoteStreams]);
-  
+
   // Detect active outgoing and incoming voice levels via Web Audio AnalyserNode
   useEffect(() => {
     const SPEAKING_THRESHOLD = 14;
@@ -388,6 +410,32 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     localStorage.setItem('sandcards_cardBack', nextStyle);
   };
 
+  const handleTableThemeChange = (e) => {
+    const nextTheme = e.target.value;
+    setTableTheme(nextTheme);
+    localStorage.setItem('sandcards_tableTheme', nextTheme);
+  };
+
+  const handleTableOpacityChange = (e) => {
+    const nextOpacity = Number(e.target.value);
+    setTableOpacity(nextOpacity);
+    localStorage.setItem('sandcards_tableOpacity', String(nextOpacity));
+  };
+
+  const handleTableShapeChange = (e) => {
+    const nextShape = e.target.value;
+    setTableShape(nextShape);
+    localStorage.setItem('sandcards_tableShape', nextShape);
+  };
+
+  const handleToggleMultiSelect = () => {
+    setIsMultiSelectMode((prev) => {
+      const next = !prev;
+      localStorage.setItem('sandcards_multiSelectMode', String(next));
+      return next;
+    });
+  };
+
   useEffect(() => {
     const handleKicked = (message) => {
       alert(message);
@@ -489,361 +537,410 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     setConfirmKickId(null);
   };
 
+  const handleSetCardFace = (cardId, faceUp) => {
+    socket.emit('set_card_face', { roomCode, cardId, faceUp });
+  };
+
+  const defaultPlayFaceUp = Boolean(gameState?.defaultPlayFaceUp);
+
+  const handleToggleDefaultPlayFace = () => {
+    socket.emit('set_default_play_face', {
+      roomCode,
+      faceUp: !defaultPlayFaceUp,
+    });
+  };
+
+  const handleMoveCardGroup = (moves, isFinal = false) => {
+    socket.emit('move_card_group', { roomCode, moves, isFinal });
+  };
+
+  const handleAlignCards = (cardIds, mode = 'stack') => {
+    socket.emit('align_cards', { roomCode, cardIds, mode });
+  };
+
+  const handleFlipCards = (cardIds) => {
+    socket.emit('flip_cards', { roomCode, cardIds });
+  };
+
+  const handlePickupCards = (cardIds) => {
+    socket.emit('pickup_cards', { roomCode, cardIds });
+  };
+
   return (
-    <div className="room-session max-w-6xl mx-auto px-3 py-4 pb-52 sm:p-5 sm:pb-56 space-y-4 sm:space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2">
-          {displayRoomName && (
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900">{displayRoomName}</h2>
-          )}
-          <span
-            className={
-              displayRoomName
-                ? 'text-xs sm:text-sm font-semibold text-slate-600'
-                : 'text-lg sm:text-xl font-bold'
-            }
-          >
-            Room Code: {roomCode}
-          </span>
-          <button
-            onClick={() => {
-              navigator.clipboard?.writeText(`${window.location.origin}/room/${roomCode}`);
-              alert(`Copied room link: ${window.location.origin}/room/${roomCode}`);
-            }}
-            className="px-2.5 py-1 rounded bg-slate-200 text-slate-700 text-xs font-medium hover:bg-slate-300"
-          >
-            Copy Link
-          </button>
-          <button
-            onClick={() => setIsQrOpen(true)}
-            className="px-2.5 py-1 rounded bg-slate-800 text-white text-xs font-medium hover:bg-slate-700"
-          >
-            QR Code
-          </button>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <label className="text-xs sm:text-sm text-slate-600 flex items-center gap-1">
-            Back:
-            <select
-              value={cardBack}
-              onChange={handleCardBackChange}
-              className="px-1.5 py-1 sm:px-2 sm:py-1.5 rounded border border-slate-300 bg-white text-slate-800 text-xs sm:text-sm"
-            >
-              <option value="B1">Gray</option>
-              <option value="B2">Pink</option>
-              <option value="classic-blue">Blue</option>
-              <option value="classic-red">Red</option>
-            </select>
-          </label>
-          <button
-            onClick={handleToggleMic}
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded text-xs sm:text-sm font-medium ${
-              isMicOn
-                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                : 'bg-red-600 text-white hover:bg-red-700'
-            }`}
-          >
-            {isMicOn ? 'Mic: On' : 'Mic: Muted'}
-          </button>
-          <button
-            onClick={handleToggleDeafen}
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded text-xs sm:text-sm font-medium ${
-              isDeafened
-                ? 'bg-red-600 text-white hover:bg-red-700'
-                : 'bg-emerald-600 text-white hover:bg-emerald-700'
-            }`}
-          >
-            {isDeafened ? 'Speaker: Off' : 'Speaker: On'}
-          </button>
-          <button
-            onClick={() => setIsScoreboardOpen(true)}
-            className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-indigo-600 text-white text-xs sm:text-sm font-medium hover:bg-indigo-700"
-          >
-            Scoreboard
-          </button>
-          {localStorage.getItem(`hostKey_${roomCode}`) && (
-            <button
-              onClick={handleSaveSession}
-              className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-emerald-700 text-white text-xs sm:text-sm hover:bg-emerald-800"
-            >
-              Save Session
-            </button>
-          )}
-          <button
-            onClick={onLeaveRoom}
-            className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-slate-200 text-slate-800 text-xs sm:text-sm hover:bg-slate-300"
-          >
-            Leave Room
-          </button>
-        </div>
-      </div>
-
-      {/* Players & Controls Bar */}
-      <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl bg-slate-100 border border-slate-200">
-        <div>
-          <h3 className="font-semibold text-sm sm:text-base mb-1">Players Connected ({players.length}):</h3>
-          <ul className="space-y-1.5 text-xs sm:text-sm">
-            {players.map((p) => {
-              const isPlayerSpeaking = speakingPlayerIds.includes(p.id);
-
-              return (
-                <li key={p.id} className="flex flex-wrap items-center gap-1.5">
-                  <strong>{p.username}</strong>
-                  {p.id === currentId && <span className="text-slate-500">(You)</span>}
-                  {roomData.hostId === p.id && (
-                    <span className="px-1.5 py-0.5 text-xs rounded bg-indigo-100 text-indigo-800 font-medium">
-                      Host
-                    </span>
-                  )}
-                  {roomData.dealerId === p.id && (
-                    <span className="px-1.5 py-0.5 text-xs rounded bg-amber-100 text-amber-800 font-medium">
-                      Dealer
-                    </span>
-                  )}
-                  {isPlayerSpeaking && (
-                    <span className="px-1.5 py-0.5 text-xs rounded bg-emerald-100 text-emerald-800 font-semibold animate-pulse">
-                      Speaking
-                    </span>
-                  )}
-                  <span>
-                    — Hand: {gameState?.handCounts?.[p.id] ?? gameState?.hands?.[p.id]?.length ?? 0} | Score:{' '}
-                    {gameState?.scores?.[p.id] ?? 0}
-                    {isDealer && (
-                      <>
-                        {' '}(
-                        <button onClick={() => handleScoreChange(p.id, 1)} className="underline hover:text-emerald-700">+1</button> /{' '}
-                        <button onClick={() => handleScoreChange(p.id, -1)} className="underline hover:text-red-700">-1</button>
-                        )
-                      </>
-                    )}
-                  </span>
-
-                  {isHost && roomData.dealerId !== p.id && (
-                    <button
-                      onClick={() => handleAssignDealer(p.id)}
-                      className="ml-1 px-2 py-0.5 text-xs rounded bg-amber-600 text-white hover:bg-amber-700"
-                    >
-                      Make Dealer
-                    </button>
-                  )}
-
-                  {isHost && p.id !== currentId && (
-                    confirmKickId === p.id ? (
-                      <span className="inline-flex items-center gap-1 ml-1">
-                        <button
-                          onClick={() => handleKickPlayer(p.id)}
-                          className="px-2 py-0.5 text-xs rounded bg-red-600 text-white font-medium hover:bg-red-700"
-                        >
-                          Confirm Kick
-                        </button>
-                        <button
-                          onClick={() => setConfirmKickId(null)}
-                          className="px-1.5 py-0.5 text-xs rounded bg-slate-200 text-slate-700 hover:bg-slate-300"
-                        >
-                          Cancel
-                        </button>
-                      </span>
-                    ) : (
-                      <button
-                        onClick={() => setConfirmKickId(p.id)}
-                        className="ml-1 px-2 py-0.5 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200 font-medium"
-                      >
-                        Kick
-                      </button>
-                    )
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {isDealer ? (
-            <>
-              <button onClick={handleShuffle} className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-800 text-white text-xs sm:text-sm hover:bg-slate-700">
-                Shuffle Deck
-              </button>
-
-              <div className="flex items-center rounded bg-amber-600 text-white text-xs sm:text-sm overflow-hidden">
-                <button
-                  onClick={handleDeal}
-                  className="px-2.5 py-1.5 sm:px-3 font-medium hover:bg-amber-700"
-                >
-                  Deal
-                </button>
-                <input
-                  type="number"
-                  min={1}
-                  max={Math.max(1, deckCount)}
-                  value={dealCount}
-                  onChange={(e) => setDealCount(e.target.value)}
-                  aria-label="Number of cards to deal"
-                  className="w-11 sm:w-12 py-1 px-1 text-center text-slate-900 bg-amber-50 border-x border-amber-700 focus:outline-none"
-                />
-                <button
-                  onClick={handleDeal}
-                  className="px-2.5 py-1.5 sm:px-3 font-medium hover:bg-amber-700"
-                >
-                  Cards
-                </button>
-              </div>
-
-              <button onClick={handleDrawCard} className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-800 text-white text-xs sm:text-sm hover:bg-slate-700">
-                Draw 1 Card
-              </button>
-
-              <button onClick={handleReset} className="px-2.5 py-1.5 sm:px-3 rounded bg-red-600 text-white text-xs sm:text-sm hover:bg-red-700">
-                Reset Table
-              </button>
-            </>
-          ) : (
-            <>
-              <span className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-200 text-slate-600 text-xs">
-                {dealerName ? `Dealer: ${dealerName}` : 'No Dealer Assigned'}
-              </span>
-
-              <button onClick={handleDrawCard} className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-800 text-white text-xs sm:text-sm hover:bg-slate-700">
-                Draw 1 Card
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Shared Central Table + Real-Time Action Feed */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-9 space-y-2.5">
-          <PlayerSeats
-            seats={topSeats}
-            currentSocketId={currentId}
-            hostId={roomData.hostId}
-            dealerId={roomData.dealerId}
-            handCounts={gameState?.handCounts || {}}
-            scores={gameState?.scores || {}}
-            speakingPlayerIds={speakingPlayerIds}
-          />
-
-          <Table
-            tableCards={tableCards}
-            deckCount={deckCount}
-            actionLog={gameState?.actionLog || []}
-            backStyle={cardBack}
-            tableRef={tableRef}
-            handRef={handRef}
-            onHandHoverChange={setIsHandDropTarget}
-            onMoveCard={handleMoveCard}
-            onFlipCard={handleFlipCard}
-            onPickupCard={handlePickupCard}
-            onDrawCard={handleDrawCard}
-          />
-
-          <PlayerSeats
-            seats={bottomSeats}
-            currentSocketId={currentId}
-            hostId={roomData.hostId}
-            dealerId={roomData.dealerId}
-            handCounts={gameState?.handCounts || {}}
-            scores={gameState?.scores || {}}
-            speakingPlayerIds={speakingPlayerIds}
-          />
-
-          {/* Hidden WebRTC Remote Audio Players */}
-          <div className="hidden" aria-hidden="true">
-            {Object.entries(remoteStreams).map(([remotePeerId, stream]) => (
-              <audio
-                key={remotePeerId}
-                autoPlay
-                playsInline
-                muted={isDeafened}
-                ref={(el) => {
-                  if (el) {
-                    remoteAudioRefs.current.set(remotePeerId, el);
-                    el.volume = 1;
-                    if (el.srcObject !== stream) {
-                      el.srcObject = stream;
-                    }
-                    el.play().catch(() => {});
-                  } else {
-                    remoteAudioRefs.current.delete(remotePeerId);
-                  }
-                }}
-              />
-            ))}
-          </div>
-        </div>
-        <div className="lg:col-span-3">
-          <ActionLog actionLog={gameState?.actionLog || []} />
-        </div>
-      </div>
-
-      {/* Interactive Scoreboard Modal */}
-      <Scoreboard
-        isOpen={isScoreboardOpen}
-        onClose={() => setIsScoreboardOpen(false)}
-        players={players}
-        scores={gameState?.scores || {}}
-        dealerId={roomData.dealerId}
-        currentSocketId={currentId}
-        isDealer={isDealer}
-        onScoreChange={handleScoreChange}
-      />
-
-      {/* QR Code Share Modal */}
-      {isQrOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
-          onClick={() => setIsQrOpen(false)}
-        >
-          <div
-            className="w-full max-w-xs rounded-2xl bg-white shadow-2xl border border-slate-200 p-5 text-center space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Scan to Join</h3>
-              <button
-                type="button"
-                onClick={() => setIsQrOpen(false)}
-                className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-xs font-medium hover:bg-slate-200"
-              >
-                Close
-              </button>
-            </div>
-
+    <div
+      className={`w-full min-h-screen ${
+        SCREEN_BACKDROPS[tableTheme] || SCREEN_BACKDROPS.emerald
+      } transition-colors duration-200`}
+    >
+      <div className="room-session max-w-6xl mx-auto px-3 py-4 pb-52 sm:p-5 sm:pb-56 space-y-4 sm:space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2">
             {displayRoomName && (
-              <div className="text-sm font-semibold text-slate-800">{displayRoomName}</div>
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900">{displayRoomName}</h2>
             )}
+            <span
+              className={
+                displayRoomName
+                  ? 'text-xs sm:text-sm font-semibold text-slate-600'
+                  : 'text-lg sm:text-xl font-bold'
+              }
+            >
+              Room Code: {roomCode}
+            </span>
+            <button
+              onClick={() => {
+                navigator.clipboard?.writeText(`${window.location.origin}/room/${roomCode}`);
+                alert(`Copied room link: ${window.location.origin}/room/${roomCode}`);
+              }}
+              className="px-2.5 py-1 rounded bg-slate-200 text-slate-700 text-xs font-medium hover:bg-slate-300"
+            >
+              Copy Link
+            </button>
+            <button
+              onClick={() => setIsQrOpen(true)}
+              className="px-2.5 py-1 rounded bg-slate-800 text-white text-xs font-medium hover:bg-slate-700"
+            >
+              QR Code
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <button
+              onClick={handleToggleMic}
+              className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded text-xs sm:text-sm font-medium ${
+                isMicOn
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                  : 'bg-red-600 text-white hover:bg-red-700'
+              }`}
+            >
+              {isMicOn ? 'Mic: On' : 'Mic: Muted'}
+            </button>
+            <button
+              onClick={handleToggleDeafen}
+              className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded text-xs sm:text-sm font-medium ${
+                isDeafened
+                  ? 'bg-red-600 text-white hover:bg-red-700'
+                  : 'bg-emerald-600 text-white hover:bg-emerald-700'
+              }`}
+            >
+              {isDeafened ? 'Speaker: Off' : 'Speaker: On'}
+            </button>
+            <button
+              onClick={() => setIsScoreboardOpen(true)}
+              className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-indigo-600 text-white text-xs sm:text-sm font-medium hover:bg-indigo-700"
+            >
+              Scoreboard
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsSettingsOpen(true)}
+              className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-slate-800 text-white text-xs sm:text-sm font-medium hover:bg-slate-700"
+            >
+              Settings
+            </button>
+          </div>
+        </div>
 
-            <div className="inline-flex p-3 rounded-xl bg-white border border-slate-200 shadow-sm">
-              <QRCodeSVG
-                value={`${window.location.origin}/room/${roomCode}`}
-                size={180}
-                level="M"
-              />
+        {/* Players & Controls Bar */}
+        <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl bg-slate-100 border border-slate-200">
+          <div>
+            <h3 className="font-semibold text-sm sm:text-base mb-1">Players Connected ({players.length}):</h3>
+            <ul className="space-y-1.5 text-xs sm:text-sm">
+              {players.map((p) => {
+                const isPlayerSpeaking = speakingPlayerIds.includes(p.id);
+
+                return (
+                  <li key={p.id} className="flex flex-wrap items-center gap-1.5">
+                    <strong>{p.username}</strong>
+                    {p.id === currentId && <span className="text-slate-500">(You)</span>}
+                    {roomData.hostId === p.id && (
+                      <span className="px-1.5 py-0.5 text-xs rounded bg-indigo-100 text-indigo-800 font-medium">
+                        Host
+                      </span>
+                    )}
+                    {roomData.dealerId === p.id && (
+                      <span className="px-1.5 py-0.5 text-xs rounded bg-amber-100 text-amber-800 font-medium">
+                        Dealer
+                      </span>
+                    )}
+                    {isPlayerSpeaking && (
+                      <span className="px-1.5 py-0.5 text-xs rounded bg-emerald-100 text-emerald-800 font-semibold animate-pulse">
+                        Speaking
+                      </span>
+                    )}
+                    <span>
+                      — Hand: {gameState?.handCounts?.[p.id] ?? gameState?.hands?.[p.id]?.length ?? 0} | Score:{' '}
+                      {gameState?.scores?.[p.id] ?? 0}
+                      {isDealer && (
+                        <>
+                          {' '}(
+                          <button onClick={() => handleScoreChange(p.id, 1)} className="underline hover:text-emerald-700">+1</button> /{' '}
+                          <button onClick={() => handleScoreChange(p.id, -1)} className="underline hover:text-red-700">-1</button>
+                          )
+                        </>
+                      )}
+                    </span>
+
+                    {isHost && roomData.dealerId !== p.id && (
+                      <button
+                        onClick={() => handleAssignDealer(p.id)}
+                        className="ml-1 px-2 py-0.5 text-xs rounded bg-amber-600 text-white hover:bg-amber-700"
+                      >
+                        Make Dealer
+                      </button>
+                    )}
+
+                    {isHost && p.id !== currentId && (
+                      confirmKickId === p.id ? (
+                        <span className="inline-flex items-center gap-1 ml-1">
+                          <button
+                            onClick={() => handleKickPlayer(p.id)}
+                            className="px-2 py-0.5 text-xs rounded bg-red-600 text-white font-medium hover:bg-red-700"
+                          >
+                            Confirm Kick
+                          </button>
+                          <button
+                            onClick={() => setConfirmKickId(null)}
+                            className="px-1.5 py-0.5 text-xs rounded bg-slate-200 text-slate-700 hover:bg-slate-300"
+                          >
+                            Cancel
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmKickId(p.id)}
+                          className="ml-1 px-2 py-0.5 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200 font-medium"
+                        >
+                          Kick
+                        </button>
+                      )
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {isDealer ? (
+              <>
+                <button onClick={handleShuffle} className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-800 text-white text-xs sm:text-sm hover:bg-slate-700">
+                  Shuffle Deck
+                </button>
+
+                <div className="flex items-center rounded bg-amber-600 text-white text-xs sm:text-sm overflow-hidden">
+                  <button
+                    onClick={handleDeal}
+                    className="px-2.5 py-1.5 sm:px-3 font-medium hover:bg-amber-700"
+                  >
+                    Deal
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={Math.max(1, deckCount)}
+                    value={dealCount}
+                    onChange={(e) => setDealCount(e.target.value)}
+                    aria-label="Number of cards to deal"
+                    className="w-11 sm:w-12 py-1 px-1 text-center text-slate-900 bg-amber-50 border-x border-amber-700 focus:outline-none"
+                  />
+                  <button
+                    onClick={handleDeal}
+                    className="px-2.5 py-1.5 sm:px-3 font-medium hover:bg-amber-700"
+                  >
+                    Cards
+                  </button>
+                </div>
+
+                <button onClick={handleDrawCard} className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-800 text-white text-xs sm:text-sm hover:bg-slate-700">
+                  Draw 1 Card
+                </button>
+
+                <button onClick={handleReset} className="px-2.5 py-1.5 sm:px-3 rounded bg-red-600 text-white text-xs sm:text-sm hover:bg-red-700">
+                  Reset Table
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-200 text-slate-600 text-xs">
+                  {dealerName ? `Dealer: ${dealerName}` : 'No Dealer Assigned'}
+                </span>
+
+                <button onClick={handleDrawCard} className="px-2.5 py-1.5 sm:px-3 rounded bg-slate-800 text-white text-xs sm:text-sm hover:bg-slate-700">
+                  Draw 1 Card
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Shared Central Table + Real-Time Action Feed */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div className="lg:col-span-9 space-y-2.5">
+            <PlayerSeats
+              seats={topSeats}
+              currentSocketId={currentId}
+              hostId={roomData.hostId}
+              dealerId={roomData.dealerId}
+              handCounts={gameState?.handCounts || {}}
+              scores={gameState?.scores || {}}
+              speakingPlayerIds={speakingPlayerIds}
+            />
+
+            <Table
+              tableCards={tableCards}
+              deckCount={deckCount}
+              actionLog={gameState?.actionLog || []}
+              backStyle={cardBack}
+              tableTheme={tableTheme}
+              tableOpacity={tableOpacity}
+              tableShape={tableShape}
+              defaultPlayFaceUp={defaultPlayFaceUp}
+              onToggleDefaultPlayFace={handleToggleDefaultPlayFace}
+              isMultiSelectMode={isMultiSelectMode}
+              onToggleMultiSelect={handleToggleMultiSelect}
+              tableRef={tableRef}
+              handRef={handRef}
+              onHandHoverChange={setIsHandDropTarget}
+              onMoveCard={handleMoveCard}
+              onMoveCardGroup={handleMoveCardGroup}
+              onAlignCards={handleAlignCards}
+              onFlipCard={handleFlipCard}
+              onFlipCards={handleFlipCards}
+              onSetCardFace={handleSetCardFace}
+              onPickupCard={handlePickupCard}
+              onPickupCards={handlePickupCards}
+              onDrawCard={handleDrawCard}
+            />
+
+            <PlayerSeats
+              seats={bottomSeats}
+              currentSocketId={currentId}
+              hostId={roomData.hostId}
+              dealerId={roomData.dealerId}
+              handCounts={gameState?.handCounts || {}}
+              scores={gameState?.scores || {}}
+              speakingPlayerIds={speakingPlayerIds}
+            />
+
+            {/* Hidden WebRTC Remote Audio Players */}
+            <div className="hidden" aria-hidden="true">
+              {Object.entries(remoteStreams).map(([remotePeerId, stream]) => (
+                <audio
+                  key={remotePeerId}
+                  autoPlay
+                  playsInline
+                  muted={isDeafened}
+                  ref={(el) => {
+                    if (el) {
+                      remoteAudioRefs.current.set(remotePeerId, el);
+                      el.volume = 1;
+                      if (el.srcObject !== stream) {
+                        el.srcObject = stream;
+                      }
+                      el.play().catch(() => {});
+                    } else {
+                      remoteAudioRefs.current.delete(remotePeerId);
+                    }
+                  }}
+                />
+              ))}
             </div>
+          </div>
+          <div className="lg:col-span-3">
+            <ActionLog actionLog={gameState?.actionLog || []} />
+          </div>
+        </div>
 
-            <div className="space-y-1">
-              <div className="text-xs font-mono font-bold tracking-wider text-slate-800">
-                Code: {roomCode}
+        {/* Interactive Scoreboard Modal */}
+        <Scoreboard
+          isOpen={isScoreboardOpen}
+          onClose={() => setIsScoreboardOpen(false)}
+          players={players}
+          scores={gameState?.scores || {}}
+          dealerId={roomData.dealerId}
+          currentSocketId={currentId}
+          isDealer={isDealer}
+          onScoreChange={handleScoreChange}
+        />
+
+        <Settings
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          roomCode={roomCode}
+          roomName={displayRoomName}
+          isHost={isHost}
+          cardBack={cardBack}
+          onCardBackChange={handleCardBackChange}
+          tableTheme={tableTheme}
+          onTableThemeChange={handleTableThemeChange}
+          tableOpacity={tableOpacity}
+          onTableOpacityChange={handleTableOpacityChange}
+          tableShape={tableShape}
+          onTableShapeChange={handleTableShapeChange}
+          defaultPlayFaceUp={defaultPlayFaceUp}
+          onToggleDefaultPlayFace={handleToggleDefaultPlayFace}
+          isMultiSelectMode={isMultiSelectMode}
+          onToggleMultiSelect={handleToggleMultiSelect}
+          onSaveSession={handleSaveSession}
+          onLeaveRoom={onLeaveRoom}
+        />
+
+        {/* QR Code Share Modal */}
+        {isQrOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+            onClick={() => setIsQrOpen(false)}
+          >
+            <div
+              className="w-full max-w-xs rounded-2xl bg-white shadow-2xl border border-slate-200 p-5 text-center space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-slate-900">Scan to Join</h3>
+                <button
+                  type="button"
+                  onClick={() => setIsQrOpen(false)}
+                  className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-xs font-medium hover:bg-slate-200"
+                >
+                  Close
+                </button>
               </div>
-              <div className="text-[11px] text-slate-500 break-all">
-                {`${window.location.origin}/room/${roomCode}`}
+
+              {displayRoomName && (
+                <div className="text-sm font-semibold text-slate-800">{displayRoomName}</div>
+              )}
+
+              <div className="inline-flex p-3 rounded-xl bg-white border border-slate-200 shadow-sm">
+                <QRCodeSVG
+                  value={`${window.location.origin}/room/${roomCode}`}
+                  size={180}
+                  level="M"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="text-xs font-mono font-bold tracking-wider text-slate-800">
+                  Code: {roomCode}
+                </div>
+                <div className="text-[11px] text-slate-500 break-all">
+                  {`${window.location.origin}/room/${roomCode}`}
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Fixed Bottom Private Hand Overlay */}
-      <Hand
-        hand={myHand}
-        backStyle={cardBack}
-        tableRef={tableRef}
-        handRef={handRef}
-        isDropTarget={isHandDropTarget}
-        onPlayCardAt={handlePlayCardAt}
-        onPlayCardRandom={handlePlayCardRandom}
-      />
+        {/* Fixed Bottom Private Hand Overlay */}
+        <Hand
+          hand={myHand}
+          backStyle={cardBack}
+          tableRef={tableRef}
+          handRef={handRef}
+          isDropTarget={isHandDropTarget}
+          onPlayCardAt={handlePlayCardAt}
+          onPlayCardRandom={handlePlayCardRandom}
+        />
+      </div>
     </div>
   );
 }
