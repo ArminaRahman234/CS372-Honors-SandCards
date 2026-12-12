@@ -35,6 +35,7 @@ describe('Table', () => {
   });
 
   afterEach(() => {
+    vi.clearAllTimers();
     vi.useRealTimers();
   });
 
@@ -227,5 +228,102 @@ describe('Table', () => {
     expect(onHandHoverChange).toHaveBeenLastCalledWith(false);
     expect(onPickupCard).toHaveBeenCalledTimes(1);
     expect(onPickupCard).toHaveBeenCalledWith('t1');
+  });
+
+  it('toggles default play face mode and supports multi-select group actions (stack, fan, flip, pickup)', () => {
+    const onToggleDefaultPlayFace = vi.fn();
+    const onAlignCards = vi.fn();
+    const onFlipCards = vi.fn();
+    const onPickupCards = vi.fn();
+
+    const multiCards = [
+      { id: 't1', suit: 'spades', value: 'A', faceUp: true, x: 0, y: 0, zIndex: 1 },
+      { id: 't2', suit: 'hearts', value: 'K', faceUp: true, x: 40, y: 20, zIndex: 2 },
+    ];
+
+    const { getByRole, getByTestId, getByText } = render(
+      <Table
+        tableCards={multiCards}
+        deckCount={10}
+        defaultPlayFaceUp={false}
+        onToggleDefaultPlayFace={onToggleDefaultPlayFace}
+        onAlignCards={onAlignCards}
+        onFlipCards={onFlipCards}
+        onPickupCards={onPickupCards}
+      />
+    );
+
+    fireEvent.click(getByRole('button', { name: /play mode: face down/i }));
+    expect(onToggleDefaultPlayFace).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(getByRole('button', { name: 'Multi-Select: Off' }));
+    expect(getByRole('button', { name: 'Multi-Select: On' })).toBeInTheDocument();
+
+    const card1 = getByTestId('deck-Sa').parentElement.parentElement;
+    const card2 = getByTestId('deck-Hk').parentElement.parentElement;
+    attachPointerMocks(card1);
+    attachPointerMocks(card2);
+
+    fireEvent.pointerDown(card1, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(card1, { pointerId: 1, pointerType: 'mouse', clientX: 100, clientY: 100 });
+    act(() => {
+      vi.advanceTimersByTime(220);
+    });
+
+    fireEvent.pointerDown(card2, { pointerId: 2, pointerType: 'mouse', button: 0, clientX: 140, clientY: 120 });
+    fireEvent.pointerUp(card2, { pointerId: 2, pointerType: 'mouse', clientX: 140, clientY: 120 });
+    act(() => {
+      vi.advanceTimersByTime(220);
+    });
+
+    expect(getByText('2 selected')).toBeInTheDocument();
+
+    fireEvent.click(getByRole('button', { name: 'Stack Neat' }));
+    expect(onAlignCards).toHaveBeenCalledWith(['t1', 't2'], 'stack');
+
+    fireEvent.click(getByRole('button', { name: 'Fan' }));
+    expect(onAlignCards).toHaveBeenCalledWith(['t1', 't2'], 'fan');
+
+    fireEvent.click(getByRole('button', { name: 'Flip All' }));
+    expect(onFlipCards).toHaveBeenCalledWith(['t1', 't2']);
+
+    fireEvent.click(getByRole('button', { name: 'Pick Up' }));
+    expect(onPickupCards).toHaveBeenCalledWith(['t1', 't2']);
+  });
+
+  it('grabs overlapping nearby pile cards and supports explicit Face Up / Face Down on a single selected card', () => {
+    const onSetCardFace = vi.fn();
+
+    const pileCards = [
+      { id: 't1', suit: 'spades', value: 'A', faceUp: true, x: 0, y: 0, zIndex: 1 },
+      { id: 't2', suit: 'hearts', value: 'K', faceUp: false, x: 30, y: 40, zIndex: 2 },
+      { id: 't3', suit: 'diamonds', value: '10', faceUp: true, x: 250, y: 200, zIndex: 3 },
+    ];
+
+    const { getByRole, getByTestId, getByText } = render(
+      <Table
+        tableCards={pileCards}
+        deckCount={10}
+        isMultiSelectMode={true}
+        onSetCardFace={onSetCardFace}
+      />
+    );
+
+    const card1 = getByTestId('deck-Sa').parentElement.parentElement;
+    attachPointerMocks(card1);
+
+    fireEvent.pointerDown(card1, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(card1, { pointerId: 1, pointerType: 'mouse', clientX: 100, clientY: 100 });
+    act(() => {
+      vi.advanceTimersByTime(220);
+    });
+
+    expect(getByText('1 selected')).toBeInTheDocument();
+
+    fireEvent.click(getByRole('button', { name: 'Face Up' }));
+    expect(onSetCardFace).toHaveBeenCalledWith('t1', true);
+
+    fireEvent.click(getByRole('button', { name: 'Grab Pile' }));
+    expect(getByText('2 selected')).toBeInTheDocument();
   });
 });

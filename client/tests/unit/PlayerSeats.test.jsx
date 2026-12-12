@@ -36,7 +36,7 @@ describe('PlayerSeats', () => {
     expect(getByText('3 cards • 0 pts')).toBeInTheDocument();
 
     expect(getByTitle('Muted')).toBeInTheDocument();
-    expect(getByTitle('Mic Live')).toBeInTheDocument();
+    expect(getByTitle('Mic On')).toBeInTheDocument();
   });
 
   it('defaults missing handCounts and scores to 0 cards and 0 pts', () => {

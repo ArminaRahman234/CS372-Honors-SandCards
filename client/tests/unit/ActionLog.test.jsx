@@ -41,6 +41,7 @@ describe('ActionLog', () => {
 
     expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalledWith({
       behavior: 'smooth',
+      block: 'nearest',
     });
   });
 });
