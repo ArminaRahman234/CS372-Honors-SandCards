@@ -155,14 +155,14 @@ describe('POST /api/auth/google', () => {
     });
 
     expect(mockUserUpsert).toHaveBeenCalledWith({
-      where: { googleSub: 'google-sub-12345' },
+      where: { googleId: 'google-sub-12345' },
       update: {
         email: 'armina@example.com',
         name: 'Armina Rahman',
         avatarUrl: 'https://lh3.googleusercontent.com/a/avatar.png',
       },
       create: {
-        googleSub: 'google-sub-12345',
+        googleId: 'google-sub-12345',
         email: 'armina@example.com',
         name: 'Armina Rahman',
         avatarUrl: 'https://lh3.googleusercontent.com/a/avatar.png',
@@ -193,18 +193,18 @@ describe('POST /api/auth/google', () => {
 
     expect(res.status).toBe(200);
     expect(mockUserUpsert).toHaveBeenCalledWith({
-      where: { googleSub: 'google-sub-999' },
-      update: {
-        email: null,
-        name: 'Google Player',
-        avatarUrl: null,
-      },
-      create: {
-        googleSub: 'google-sub-999',
-        email: null,
-        name: 'Google Player',
-        avatarUrl: null,
-      },
-    });
+        where: { googleId: 'google-sub-999' },
+        update: {
+            email: null,
+            name: 'Google Player',
+            avatarUrl: null,
+        },
+        create: {
+            googleId: 'google-sub-999',
+            email: null,
+            name: 'Google Player',
+            avatarUrl: null,
+        },
+        });
   });
 });
