@@ -21,9 +21,9 @@ const TABLE_THEMES = {
 };
 
 const TABLE_SHAPES = {
-  rounded: 'rounded-3xl',
-  oval: 'rounded-[96px]',
-  square: 'rounded-xl',
+  rounded: 'rounded-2xl sm:rounded-3xl',
+  oval: 'rounded-[64px] sm:rounded-[96px]',
+  square: 'rounded-lg sm:rounded-xl',
 };
 
 export default function Table({
@@ -38,6 +38,7 @@ export default function Table({
   onToggleDefaultPlayFace,
   isMultiSelectMode: controlledMultiSelect,
   onToggleMultiSelect,
+  hasHand = false,
   tableRef: externalTableRef,
   handRef,
   onHandHoverChange,
@@ -120,6 +121,10 @@ export default function Table({
   const activeTheme = TABLE_THEMES[tableTheme] || TABLE_THEMES.emerald;
   const shapeClass = TABLE_SHAPES[tableShape] || TABLE_SHAPES.rounded;
   const alpha = Math.max(0.5, Math.min(1, Number(tableOpacity) / 100));
+  
+  const tableHeightClass = hasHand
+    ? 'h-[clamp(420px,48dvh,500px)]'
+    : 'h-[clamp(460px,54dvh,600px)]';
 
   const applyFaceState = (card, targetFaceUp) => {
     if (!card) return;
@@ -156,10 +161,13 @@ export default function Table({
     setSelectedCardIds(Array.from(pileSet));
   };
 
-  const clampToTable = (x, y) => {
+  const clampToTable = (x, y, cardDims = null) => {
     if (!tableRef.current) return { x, y };
-    const maxX = Math.max(0, Math.floor(tableRef.current.clientWidth / 2 - 32));
-    const maxY = Math.max(0, Math.floor(tableRef.current.clientHeight / 2 - 44));
+    const isSmallScreen = typeof window !== 'undefined' && window.innerWidth < 640;
+    const halfW = cardDims?.width ? cardDims.width / 2 : isSmallScreen ? 28 : 40;
+    const halfH = cardDims?.height ? cardDims.height / 2 : isSmallScreen ? 39 : 56;
+    const maxX = Math.max(0, Math.floor(tableRef.current.clientWidth / 2 - halfW));
+    const maxY = Math.max(0, Math.floor(tableRef.current.clientHeight / 2 - halfH));
     return {
       x: Math.max(-maxX, Math.min(maxX, x)),
       y: Math.max(-maxY, Math.min(maxY, y)),
@@ -170,6 +178,10 @@ export default function Table({
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
+
+    const cardPieceEl = e.currentTarget.querySelector('[data-card-piece="true"]');
+    const rect = cardPieceEl?.getBoundingClientRect();
+    const cardDims = rect ? { width: rect.width, height: rect.height } : null;
 
     const isPartOfMultiSelection =
       selectedCardIds.length > 1 && selectedCardIds.includes(card.id);
@@ -188,6 +200,7 @@ export default function Table({
       pointerId: e.pointerId,
       startPointerX: e.clientX,
       startPointerY: e.clientY,
+      cardDims,
       origins,
       hasDragged: false,
     };
@@ -220,7 +233,7 @@ export default function Table({
         let nextX = Math.round(orig.x + dx);
         let nextY = Math.round(orig.y + dy);
         if (!isOverHand) {
-          const clamped = clampToTable(nextX, nextY);
+          const clamped = clampToTable(nextX, nextY, drag.cardDims);
           nextX = clamped.x;
           nextY = clamped.y;
         }
@@ -257,6 +270,7 @@ export default function Table({
 
     const wasDragged = drag.hasDragged;
     const idsInGroup = Object.keys(drag.origins);
+    const cardDims = drag.cardDims;
     dragStateRef.current = null;
 
     if (rafRef.current) {
@@ -289,7 +303,7 @@ export default function Table({
       const dx = e.clientX - drag.startPointerX;
       const dy = e.clientY - drag.startPointerY;
       const finalMoves = Object.entries(drag.origins).map(([cardId, orig]) => {
-        const clamped = clampToTable(Math.round(orig.x + dx), Math.round(orig.y + dy));
+        const clamped = clampToTable(Math.round(orig.x + dx), Math.round(orig.y + dy), cardDims);
         return { cardId, x: clamped.x, y: clamped.y };
       });
 
@@ -308,7 +322,6 @@ export default function Table({
 
     setDraggingPositions(null);
 
-    // 2 taps/clicks -> pick up card (in both modes); 1 tap/click -> select (Multi-Select On) or flip (Multi-Select Off)
     if (clickTimerRef.current && clickTimerRef.current.cardId === card.id) {
       clearTimeout(clickTimerRef.current.timer);
       clickTimerRef.current = null;
@@ -344,12 +357,12 @@ export default function Table({
       style={{
         backgroundColor: `rgba(${activeTheme.rgb}, ${alpha})`,
       }}
-      className={`relative w-full h-[320px] sm:h-[420px] lg:h-[500px] ${shapeClass} border-8 ${activeTheme.borderClass} shadow-inner select-none transition-[border-radius,border-color,background-color] duration-200 ${
-        draggingPositions ? 'overflow-visible z-40' : 'overflow-hidden'
+      className={`relative w-full ${tableHeightClass} ${shapeClass} border-4 sm:border-8 ${activeTheme.borderClass} shadow-inner select-none overflow-hidden transition-[border-radius,border-color,background-color,height] duration-200 ${
+        draggingPositions ? 'z-40' : ''
       }`}
     >
       {/* Dynamic mode-aware table instructions */}
-      <div className="absolute top-2.5 left-6 right-6 sm:top-3 sm:left-10 sm:right-10 text-[11px] sm:text-xs text-emerald-100/90 pointer-events-none truncate">
+      <div className="absolute top-2.5 left-3.5 right-3.5 sm:top-3 sm:left-6 sm:right-6 text-xs sm:text-sm text-emerald-100/95 pointer-events-none truncate">
         {isMultiSelectMode ? (
           <>
             <span className="sm:hidden">
@@ -418,7 +431,7 @@ export default function Table({
       <div
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute top-10 sm:top-9 right-3 left-3 z-30 flex flex-wrap items-center justify-end gap-1.5"
+        className="absolute top-9 sm:top-10 right-2.5 left-2.5 sm:right-3 sm:left-3 z-30 flex flex-wrap items-center justify-end gap-1.5"
       >
         <button
           type="button"
