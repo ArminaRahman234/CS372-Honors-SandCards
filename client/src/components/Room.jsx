@@ -15,13 +15,17 @@ const ICE_SERVERS = [
 
 export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   const currentId = mySocketId || socket.id;
+
   const tableRef = useRef(null);
   const handRef = useRef(null);
+
   const [isHandDropTarget, setIsHandDropTarget] = useState(false);
   const [isScoreboardOpen, setIsScoreboardOpen] = useState(false);
+  
   const [cardBack, setCardBack] = useState(
     () => localStorage.getItem('sandcards_cardBack') || 'B1'
   );
+  
   const [dealCount, setDealCount] = useState(5);
   const [confirmKickId, setConfirmKickId] = useState(null);
 
@@ -31,10 +35,14 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   const activeCallsRef = useRef(new Map());
   const callsWithStreamRef = useRef(new Set());
   const remoteAudioRefs = useRef(new Map());
+  const audioContextsRef = useRef(new Map());
+
   const [myPeerId, setMyPeerId] = useState('');
   const [isMicOn, setIsMicOn] = useState(false);
   const [isDeafened, setIsDeafened] = useState(true);
   const [remoteStreams, setRemoteStreams] = useState({});
+  const [speakingPlayerIds, setSpeakingPlayerIds] = useState([]);
+  
   const [isQrOpen, setIsQrOpen] = useState(false);
 
   const attachRemoteStream = (remotePeerId, stream) => {
@@ -192,6 +200,138 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
       }
     });
   }, [isDeafened, remoteStreams]);
+  
+  // Detect active outgoing and incoming voice levels via Web Audio AnalyserNode
+  useEffect(() => {
+    const SPEAKING_THRESHOLD = 14;
+    const POLL_MS = 100;
+
+    const currentPlayers = roomData?.players || [];
+    const peerToPlayerId = new Map();
+    const mutedPlayerIds = new Set();
+
+    currentPlayers.forEach((p) => {
+      if (p.peerId) {
+        peerToPlayerId.set(p.peerId, p.id);
+      }
+      if (p.isMuted) {
+        mutedPlayerIds.add(p.id);
+      }
+    });
+
+    const sources = [];
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+
+    const createMeter = (key, stream) => {
+      if (!AudioCtx || !stream) return null;
+      const audioTracks = stream.getAudioTracks();
+      if (!audioTracks.length) return null;
+
+      let entry = audioContextsRef.current.get(key);
+      if (!entry || entry.stream !== stream) {
+        if (entry?.ctx) {
+          entry.ctx.close().catch(() => {});
+        }
+        const ctx = new AudioCtx();
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.6;
+        source.connect(analyser);
+        entry = {
+          ctx,
+          stream,
+          analyser,
+          data: new Uint8Array(analyser.frequencyBinCount),
+        };
+        audioContextsRef.current.set(key, entry);
+      }
+
+      if (entry.ctx.state === 'suspended') {
+        entry.ctx.resume().catch(() => {});
+      }
+
+      return entry;
+    };
+
+    if (isMicOn && localStreamRef.current && currentId) {
+      const localMeter = createMeter('local', localStreamRef.current);
+      if (localMeter) {
+        sources.push({ playerId: currentId, meter: localMeter });
+      }
+    } else {
+      const existingLocal = audioContextsRef.current.get('local');
+      if (existingLocal) {
+        existingLocal.ctx.close().catch(() => {});
+        audioContextsRef.current.delete('local');
+      }
+    }
+
+    const activeRemoteKeys = new Set();
+    Object.entries(remoteStreams).forEach(([remotePeerId, stream]) => {
+      const remoteKey = `remote:${remotePeerId}`;
+      activeRemoteKeys.add(remoteKey);
+      const playerId = peerToPlayerId.get(remotePeerId);
+      if (!playerId || mutedPlayerIds.has(playerId)) return;
+
+      const remoteMeter = createMeter(remoteKey, stream);
+      if (remoteMeter) {
+        sources.push({ playerId, meter: remoteMeter });
+      }
+    });
+
+    // Clean up analysers for peers that left or have no stream
+    Array.from(audioContextsRef.current.keys()).forEach((key) => {
+      if (key.startsWith('remote:') && !activeRemoteKeys.has(key)) {
+        const stale = audioContextsRef.current.get(key);
+        stale?.ctx?.close().catch(() => {});
+        audioContextsRef.current.delete(key);
+      }
+    });
+
+    const intervalId = setInterval(() => {
+      const activeSpeakers = new Set();
+
+      sources.forEach(({ playerId, meter }) => {
+        if (mutedPlayerIds.has(playerId)) return;
+        meter.analyser.getByteFrequencyData(meter.data);
+        let sum = 0;
+        for (let i = 0; i < meter.data.length; i += 1) {
+          sum += meter.data[i];
+        }
+        const avgVolume = meter.data.length ? sum / meter.data.length : 0;
+        if (avgVolume > SPEAKING_THRESHOLD) {
+          activeSpeakers.add(playerId);
+        }
+      });
+
+      const nextList = Array.from(activeSpeakers);
+      setSpeakingPlayerIds((prev) => {
+        if (
+          prev.length === nextList.length &&
+          prev.every((id, idx) => id === nextList[idx])
+        ) {
+          return prev;
+        }
+        return nextList;
+      });
+    }, POLL_MS);
+
+    return () => {
+      clearInterval(intervalId);
+    };
+  }, [isMicOn, currentId, roomData?.players, remoteStreams]);
+
+  // Close all Web Audio contexts when unmounting Room
+  useEffect(() => {
+    const ctxMap = audioContextsRef.current;
+    return () => {
+      ctxMap.forEach((entry) => {
+        entry?.ctx?.close().catch(() => {});
+      });
+      ctxMap.clear();
+    };
+  }, []);
 
   const handleToggleMic = async () => {
     if (!isMicOn) {
@@ -443,69 +583,78 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
         <div>
           <h3 className="font-semibold text-sm sm:text-base mb-1">Players Connected ({players.length}):</h3>
           <ul className="space-y-1.5 text-xs sm:text-sm">
-            {players.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center gap-1.5">
-                <strong>{p.username}</strong>
-                {p.id === currentId && <span className="text-slate-500">(You)</span>}
-                {roomData.hostId === p.id && (
-                  <span className="px-1.5 py-0.5 text-xs rounded bg-indigo-100 text-indigo-800 font-medium">
-                    Host
-                  </span>
-                )}
-                {roomData.dealerId === p.id && (
-                  <span className="px-1.5 py-0.5 text-xs rounded bg-amber-100 text-amber-800 font-medium">
-                    Dealer
-                  </span>
-                )}
-                <span>
-                  — Hand: {gameState?.handCounts?.[p.id] ?? gameState?.hands?.[p.id]?.length ?? 0} | Score:{' '}
-                  {gameState?.scores?.[p.id] ?? 0}
-                  {isDealer && (
-                    <>
-                      {' '}(
-                      <button onClick={() => handleScoreChange(p.id, 1)} className="underline hover:text-emerald-700">+1</button> /{' '}
-                      <button onClick={() => handleScoreChange(p.id, -1)} className="underline hover:text-red-700">-1</button>
-                      )
-                    </>
-                  )}
-                </span>
+            {players.map((p) => {
+              const isPlayerSpeaking = speakingPlayerIds.includes(p.id);
 
-                {isHost && roomData.dealerId !== p.id && (
-                  <button
-                    onClick={() => handleAssignDealer(p.id)}
-                    className="ml-1 px-2 py-0.5 text-xs rounded bg-amber-600 text-white hover:bg-amber-700"
-                  >
-                    Make Dealer
-                  </button>
-                )}
-
-                {isHost && p.id !== currentId && (
-                  confirmKickId === p.id ? (
-                    <span className="inline-flex items-center gap-1 ml-1">
-                      <button
-                        onClick={() => handleKickPlayer(p.id)}
-                        className="px-2 py-0.5 text-xs rounded bg-red-600 text-white font-medium hover:bg-red-700"
-                      >
-                        Confirm Kick
-                      </button>
-                      <button
-                        onClick={() => setConfirmKickId(null)}
-                        className="px-1.5 py-0.5 text-xs rounded bg-slate-200 text-slate-700 hover:bg-slate-300"
-                      >
-                        Cancel
-                      </button>
+              return (
+                <li key={p.id} className="flex flex-wrap items-center gap-1.5">
+                  <strong>{p.username}</strong>
+                  {p.id === currentId && <span className="text-slate-500">(You)</span>}
+                  {roomData.hostId === p.id && (
+                    <span className="px-1.5 py-0.5 text-xs rounded bg-indigo-100 text-indigo-800 font-medium">
+                      Host
                     </span>
-                  ) : (
+                  )}
+                  {roomData.dealerId === p.id && (
+                    <span className="px-1.5 py-0.5 text-xs rounded bg-amber-100 text-amber-800 font-medium">
+                      Dealer
+                    </span>
+                  )}
+                  {isPlayerSpeaking && (
+                    <span className="px-1.5 py-0.5 text-xs rounded bg-emerald-100 text-emerald-800 font-semibold animate-pulse">
+                      Speaking
+                    </span>
+                  )}
+                  <span>
+                    — Hand: {gameState?.handCounts?.[p.id] ?? gameState?.hands?.[p.id]?.length ?? 0} | Score:{' '}
+                    {gameState?.scores?.[p.id] ?? 0}
+                    {isDealer && (
+                      <>
+                        {' '}(
+                        <button onClick={() => handleScoreChange(p.id, 1)} className="underline hover:text-emerald-700">+1</button> /{' '}
+                        <button onClick={() => handleScoreChange(p.id, -1)} className="underline hover:text-red-700">-1</button>
+                        )
+                      </>
+                    )}
+                  </span>
+
+                  {isHost && roomData.dealerId !== p.id && (
                     <button
-                      onClick={() => setConfirmKickId(p.id)}
-                      className="ml-1 px-2 py-0.5 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200 font-medium"
+                      onClick={() => handleAssignDealer(p.id)}
+                      className="ml-1 px-2 py-0.5 text-xs rounded bg-amber-600 text-white hover:bg-amber-700"
                     >
-                      Kick
+                      Make Dealer
                     </button>
-                  )
-                )}
-              </li>
-            ))}
+                  )}
+
+                  {isHost && p.id !== currentId && (
+                    confirmKickId === p.id ? (
+                      <span className="inline-flex items-center gap-1 ml-1">
+                        <button
+                          onClick={() => handleKickPlayer(p.id)}
+                          className="px-2 py-0.5 text-xs rounded bg-red-600 text-white font-medium hover:bg-red-700"
+                        >
+                          Confirm Kick
+                        </button>
+                        <button
+                          onClick={() => setConfirmKickId(null)}
+                          className="px-1.5 py-0.5 text-xs rounded bg-slate-200 text-slate-700 hover:bg-slate-300"
+                        >
+                          Cancel
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmKickId(p.id)}
+                        className="ml-1 px-2 py-0.5 text-xs rounded bg-red-100 text-red-700 hover:bg-red-200 font-medium"
+                      >
+                        Kick
+                      </button>
+                    )
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
 
@@ -572,6 +721,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
             dealerId={roomData.dealerId}
             handCounts={gameState?.handCounts || {}}
             scores={gameState?.scores || {}}
+            speakingPlayerIds={speakingPlayerIds}
           />
 
           <Table
@@ -595,6 +745,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
             dealerId={roomData.dealerId}
             handCounts={gameState?.handCounts || {}}
             scores={gameState?.scores || {}}
+            speakingPlayerIds={speakingPlayerIds}
           />
 
           {/* Hidden WebRTC Remote Audio Players */}
