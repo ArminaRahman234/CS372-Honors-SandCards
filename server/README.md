@@ -26,11 +26,13 @@ Copy `.env.example` to `.env` (keep `.env` out of Git):
 PORT=4000
 CLIENT_ORIGIN=http://localhost:5173
 DATABASE_URL="postgresql://sandcards:sandcards_dev@localhost:5432/sandcards"
+GOOGLE_CLIENT_ID=
 ```
 
-* `PORT` — HTTP & WebSocket server listening port (defaults to `4000` in `index.js` and `docker-compose.yml`)
-* `CLIENT_ORIGIN` — Comma-separated list of allowed frontend origins for Express and Socket.IO CORS (defaults to `http://localhost:5173`; `https://sandcards*.vercel.app` origins are also permitted in `index.js`)
+* `PORT` — HTTP & WebSocket server listening port (defaults to 4000 in index.js and docker-compose.yml)
+* `CLIENT_ORIGIN` — Comma-separated list of allowed frontend origins for Express and Socket.IO CORS (defaults to http://localhost:5173; https://sandcards*.vercel.app origins are also permitted in index.js)
 * `DATABASE_URL` — PostgreSQL connection string used by Prisma for room and session persistence
+* `GOOGLE_CLIENT_ID` — Google OAuth 2.0 Web application Client ID used by google-auth-library to verify Google ID tokens on the server
 
 ## Database & Prisma
 

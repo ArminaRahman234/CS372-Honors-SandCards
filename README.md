@@ -41,9 +41,8 @@ By default, `docker-compose.yml` starts PostgreSQL on port `5432` (`sandcards` /
 
 ### 2. Server & Client Setup
 
-* See [`server/README.md`](server/README.md) for backend environment variables (`PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`), Prisma migrations, and Jest tests.
-* See [`client/README.md`](client/README.md) for frontend scripts, environment setup, and Vitest tests.
-
+* See [`server/README.md`](server/README.md) for backend environment variables (`PORT`, `DATABASE_URL`, `CLIENT_ORIGIN`, `GOOGLE_CLIENT_ID`), Prisma migrations, and Jest tests.
+* See [`client/README.md`](client/README.md) for frontend scripts, environment variables (`VITE_GOOGLE_CLIENT_ID` `VITE_SERVER_URL`), and Vitest tests.
 ## Running Tests
 
 * **Client (Vitest):**
