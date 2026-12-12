@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import Peer from 'peerjs';
+import { GoogleLogin, googleLogout } from '@react-oauth/google';
 import { socket } from './Lobby';
 import Table from './Table';
 import PlayerSeats from './PlayerSeats';

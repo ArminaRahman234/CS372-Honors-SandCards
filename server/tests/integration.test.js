@@ -6,6 +6,7 @@ import { app, server, io, prisma, rooms } from '../index.js';
 
 let serverUrl;
 const mockDb = new Map();
+const mockUserHomes = new Map();
 const activeClients = [];
 
 // Helper to create and connect a Socket.io client
@@ -59,6 +60,38 @@ beforeAll((done) => {
     return updated;
   });
 
+  // Mock Prisma UserHome queries in memory
+  jest.spyOn(prisma.userHome, 'findUnique').mockImplementation(async ({ where }) => {
+    const key = `${where.userId_roomId.userId}:${where.userId_roomId.roomId}`;
+    const record = mockUserHomes.get(key);
+    return record ? structuredClone(record) : null;
+  });
+
+  jest.spyOn(prisma.userHome, 'upsert').mockImplementation(async ({ where, update, create }) => {
+    const key = `${where.userId_roomId.userId}:${where.userId_roomId.roomId}`;
+    const existing = mockUserHomes.get(key);
+    const record = existing
+      ? { ...existing, ...update }
+      : {
+          id: `uh-${mockUserHomes.size + 1}`,
+          ...create,
+          createdAt: new Date(),
+        };
+    mockUserHomes.set(key, record);
+    return structuredClone(record);
+  });
+
+  jest.spyOn(prisma.userHome, 'findMany').mockImplementation(async ({ where, include }) => {
+    const matches = Array.from(mockUserHomes.values())
+      .filter((entry) => entry.userId === where.userId)
+      .sort((a, b) => new Date(b.lastPlayedAt) - new Date(a.lastPlayedAt));
+
+    return matches.map((entry) => ({
+      ...structuredClone(entry),
+      ...(include?.room ? { room: mockDb.get(entry.roomId) || null } : {}),
+    }));
+  });
+
   server.listen(0, () => {
     const { port } = server.address();
     serverUrl = `http://localhost:${port}`;
@@ -73,6 +106,7 @@ afterEach(() => {
   }
   rooms.clear();
   mockDb.clear();
+  mockUserHomes.clear();
   jest.clearAllMocks();
 });
 
@@ -126,6 +160,78 @@ describe('REST API Room Lifecycle & DB Restoration', () => {
     expect(restoreRes.body.players).toEqual([]);
     expect(prisma.room.findUnique).toHaveBeenCalledWith({ where: { roomId: roomCode } });
     expect(rooms.has(roomCode)).toBe(true);
+  });
+});
+
+describe('UserHome Multi-Game Linking & Dashboard API', () => {
+  test('links HOST role on room creation, PLAYER role on join/mid-session link, and returns dashboard via GET /api/users/:userId/home', async () => {
+    // 1. User creates Room 1 -> recorded as HOST
+    const createRes1 = await request(app)
+      .post('/api/rooms/create')
+      .send({ roomName: 'Friday Euchre', userId: 'user-123' });
+    expect(createRes1.status).toBe(201);
+    const room1Code = createRes1.body.roomCode;
+
+    // Host joins Room 1 -> HOST role is preserved rather than downgraded to PLAYER
+    const hostClient = await connectClient();
+    const join1Promise = waitForEvent(hostClient, 'game_state_updated');
+    hostClient.emit('join_room', {
+      roomCode: room1Code,
+      username: 'Armina',
+      userId: 'user-123',
+    });
+    await join1Promise;
+
+    expect(mockUserHomes.get(`user-123:${room1Code}`).role).toBe('HOST');
+
+    // 2. Another user creates Room 2, and user-123 links mid-session via link_user_home -> recorded as PLAYER
+    const createRes2 = await request(app)
+      .post('/api/rooms/create')
+      .send({ roomName: 'Sunday Hearts' });
+    const room2Code = createRes2.body.roomCode;
+
+    const guestClient = await connectClient();
+    const join2Promise = waitForEvent(guestClient, 'game_state_updated');
+    guestClient.emit('join_room', { roomCode: room2Code, username: 'GuestArmina' });
+    await join2Promise;
+
+    guestClient.emit('link_user_home', { roomCode: room2Code, userId: 'user-123' });
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(mockUserHomes.get(`user-123:${room2Code}`).role).toBe('PLAYER');
+
+    // 3. Fetch dashboard list via GET /api/users/:userId/home
+    const homeRes = await request(app).get('/api/users/user-123/home');
+    expect(homeRes.status).toBe(200);
+    expect(homeRes.body.success).toBe(true);
+    expect(homeRes.body.rooms).toHaveLength(2);
+
+    const byCode = Object.fromEntries(homeRes.body.rooms.map((r) => [r.roomId, r]));
+    expect(byCode[room1Code]).toMatchObject({
+      roomId: room1Code,
+      roomName: 'Friday Euchre',
+      role: 'HOST',
+      deckCount: 52,
+      tableCardCount: 0,
+    });
+    expect(byCode[room2Code]).toMatchObject({
+      roomId: room2Code,
+      roomName: 'Sunday Hearts',
+      role: 'PLAYER',
+      deckCount: 52,
+      tableCardCount: 0,
+    });
+  });
+
+  test('returns 500 when Prisma throws an error loading GET /api/users/:userId/home', async () => {
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    prisma.userHome.findMany.mockRejectedValueOnce(new Error('DB failure'));
+
+    const res = await request(app).get('/api/users/user-123/home');
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ success: false, message: 'Failed to load user home.' });
+
+    consoleSpy.mockRestore();
   });
 });
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { GoogleLogin, googleLogout } from '@react-oauth/google';
+import { socket } from './Lobby';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:4000';
 
@@ -54,6 +55,9 @@ export default function Settings({
       }
 
       onLoginSuccess?.(data.user);
+      if (roomCode && data.user?.id) {
+        socket.emit('link_user_home', { roomCode, userId: data.user.id });
+      }
     } catch (err) {
       setAuthError(err.message || 'Failed to sign in with Google.');
     } finally {
@@ -224,8 +228,6 @@ export default function Settings({
                 className="w-full accent-slate-800 cursor-pointer"
               />
             </div>
-
-
 
             {/* Table Shape */}
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">

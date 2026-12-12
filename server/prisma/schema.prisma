@@ -7,24 +7,42 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id        String     @id @default(cuid())
+  googleId  String     @unique @map("google_sub")
+  email     String     @unique
+  name      String
+  avatarUrl String?    @map("avatar_url")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  userHomes UserHome[]
+
+  @@map("users")
+}
+
 model Room {
-  roomId     String   @id @map("room_id")
-  hostKey    String   @map("host_key")
-  tableState Json     @map("table_state")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  roomId     String     @id @map("room_id")
+  hostKey    String     @map("host_key")
+  tableState Json       @map("table_state")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+  userHomes  UserHome[]
 
   @@map("rooms")
 }
 
-model User {
-  id        String   @id @default(cuid())
-  googleSub String   @unique @map("google_sub")
-  email     String?  @unique
-  name      String?
-  avatarUrl String?  @map("avatar_url")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+model UserHome {
+  id           String   @id @default(cuid())
+  userId       String   @map("user_id")
+  roomId       String   @map("room_id")
+  role         String   @default("PLAYER")
+  lastPlayedAt DateTime @default(now()) @map("last_played_at")
+  createdAt    DateTime @default(now()) @map("created_at")
 
-  @@map("users")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  room Room @relation(fields: [roomId], references: [roomId], onDelete: Cascade)
+
+  @@unique([userId, roomId])
+  @@index([userId, lastPlayedAt])
+  @@map("user_homes")
 }

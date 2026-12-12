@@ -58,10 +58,15 @@ describe('Google OAuth Sign-In, Guest Flow & Sign-Out', () => {
       avatarUrl: 'https://example.com/avatar.png',
     };
 
-    global.fetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ success: true, user: verifiedUser }),
-    });
+    global.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, user: verifiedUser }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, rooms: [] }),
+      });
 
     const { getByRole, getByText, getByAltText, getByLabelText } = render(<App />);
 
@@ -145,6 +150,42 @@ describe('Google OAuth Sign-In, Guest Flow & Sign-Out', () => {
 
     await waitFor(() => {
       expect(onLoginSuccess).toHaveBeenCalledWith(verifiedUser);
+    });
+  });
+
+  it('emits link_user_home when signing in inside an active room in Settings', async () => {
+    const verifiedUser = {
+      id: 'u-2',
+      name: 'Guest Player',
+      email: 'guest@example.com',
+      avatarUrl: null,
+    };
+
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ success: true, user: verifiedUser }),
+    });
+
+    const { getByRole } = render(
+      <Settings
+        isOpen={true}
+        onClose={vi.fn()}
+        roomCode="ROOM01"
+        roomName="Casual Table"
+        user={null}
+        onLoginSuccess={vi.fn()}
+        onLogout={vi.fn()}
+        isHost={false}
+      />
+    );
+
+    fireEvent.click(getByRole('button', { name: /mock google login/i }));
+
+    await waitFor(() => {
+      expect(mockSocket.emit).toHaveBeenCalledWith('link_user_home', {
+        roomCode: 'ROOM01',
+        userId: 'u-2',
+      });
     });
   });
 });
