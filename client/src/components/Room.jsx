@@ -7,6 +7,11 @@ import Hand from './Hand';
 import Scoreboard from './Scoreboard';
 import ActionLog from './ActionLog';
 
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+];
+
 export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   const currentId = mySocketId || socket.id;
   const tableRef = useRef(null);
@@ -64,7 +69,9 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
 
   // Initialize PeerJS client and answer incoming audio calls
   useEffect(() => {
-    const peer = new Peer();
+    const peer = new Peer(undefined, {
+      config: { iceServers: ICE_SERVERS },
+    });
     peerRef.current = peer;
 
     peer.on('open', (id) => {
@@ -134,7 +141,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     }
   }, [roomData?.roomCode, myPeerId]);
 
-  // Connect to room peers with a peerId and prune peers no longer in the room
+  // Deterministic caller rule (myPeerId < targetPeerId) avoids duplicate colliding calls
   useEffect(() => {
     const peer = peerRef.current;
     if (!peer || !myPeerId) return;
@@ -154,6 +161,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     });
 
     activePeerIds.forEach((targetPeerId) => {
+      if (myPeerId >= targetPeerId) return;
       if (activeCallsRef.current.has(targetPeerId)) return;
 
       const call = peer.call(targetPeerId, localStreamRef.current || undefined);
@@ -186,6 +194,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     remoteAudioRefs.current.forEach((audioEl) => {
       if (audioEl) {
         audioEl.muted = isDeafened;
+        audioEl.volume = 1;
       }
     });
   }, [isDeafened, remoteStreams]);
@@ -570,6 +579,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
                 ref={(el) => {
                   if (el) {
                     remoteAudioRefs.current.set(remotePeerId, el);
+                    el.volume = 1;
                     if (el.srcObject !== stream) {
                       el.srcObject = stream;
                     }
