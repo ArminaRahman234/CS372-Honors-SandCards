@@ -30,21 +30,12 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   const activeCallsRef = useRef(new Map());
   const callsWithStreamRef = useRef(new Set());
   const remoteAudioRefs = useRef(new Map());
-  const loggedPlayingRef = useRef(new Set());
   const [myPeerId, setMyPeerId] = useState('');
   const [isMicOn, setIsMicOn] = useState(false);
-  const [isDeafened, setIsDeafened] = useState(false);
+  const [isDeafened, setIsDeafened] = useState(true);
   const [remoteStreams, setRemoteStreams] = useState({});
 
-  const logVoiceDebug = (event, payload = {}) => {
-    const entry = { ts: new Date().toISOString().slice(11, 23), event, ...payload };
-    console.log('[SandCards-Voice]', entry);
-    window.__sandcardsVoiceLogs = window.__sandcardsVoiceLogs || [];
-    window.__sandcardsVoiceLogs.push(entry);
-  };
-
   const attachRemoteStream = (remotePeerId, stream) => {
-    loggedPlayingRef.current.delete(remotePeerId);
     setRemoteStreams((prev) => ({ ...prev, [remotePeerId]: stream }));
   };
 
@@ -60,7 +51,6 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     }
     callsWithStreamRef.current.delete(remotePeerId);
     remoteAudioRefs.current.delete(remotePeerId);
-    loggedPlayingRef.current.delete(remotePeerId);
     setRemoteStreams((prev) => {
       if (!(remotePeerId in prev)) return prev;
       const next = { ...prev };
@@ -91,23 +81,15 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
       callsWithStreamRef.current.delete(targetPeerId);
     }
 
-    logVoiceDebug('outgoing_call', { toPeer: targetPeerId, hasLocalStream: hasStream });
-
     call.on('stream', (remoteStream) => {
-      logVoiceDebug('remote_stream_received', {
-        fromPeer: targetPeerId,
-        audioTracks: remoteStream.getAudioTracks().length,
-      });
       attachRemoteStream(targetPeerId, remoteStream);
     });
 
     call.on('close', () => {
-      logVoiceDebug('call_closed', { peer: targetPeerId });
       removeRemotePeer(targetPeerId);
     });
 
-    call.on('error', (err) => {
-      logVoiceDebug('call_error', { peer: targetPeerId, message: err?.message });
+    call.on('error', () => {
       removeRemotePeer(targetPeerId);
     });
   };
@@ -120,41 +102,22 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     peerRef.current = peer;
 
     peer.on('open', (id) => {
-      logVoiceDebug('peer_open', { id });
       setMyPeerId(id);
     });
 
-    peer.on('error', (err) => {
-      logVoiceDebug('peer_error', { type: err?.type, message: err?.message });
-    });
-
-    peer.on('disconnected', () => {
-      logVoiceDebug('peer_disconnected');
-    });
-
     peer.on('call', (call) => {
-      logVoiceDebug('incoming_call', {
-        fromPeer: call.peer,
-        hasLocalStream: Boolean(localStreamRef.current),
-      });
       call.answer(localStreamRef.current || undefined);
       activeCallsRef.current.set(call.peer, call);
 
       call.on('stream', (remoteStream) => {
-        logVoiceDebug('remote_stream_received', {
-          fromPeer: call.peer,
-          audioTracks: remoteStream.getAudioTracks().length,
-        });
         attachRemoteStream(call.peer, remoteStream);
       });
 
       call.on('close', () => {
-        logVoiceDebug('call_closed', { peer: call.peer });
         removeRemotePeer(call.peer);
       });
 
-      call.on('error', (err) => {
-        logVoiceDebug('call_error', { peer: call.peer, message: err?.message });
+      call.on('error', () => {
         removeRemotePeer(call.peer);
       });
     });
@@ -170,7 +133,6 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
       activeCallsRef.current.clear();
       callsWithStreamRef.current.clear();
       remoteAudioRefs.current.clear();
-      loggedPlayingRef.current.clear();
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((t) => t.stop());
         localStreamRef.current = null;
@@ -198,8 +160,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
         .filter((p) => p.id !== currentId && p.peerId && p.peerId !== myPeerId)
         .map((p) => p.peerId)
     );
-    
-    // Clean up calls and streams for peers that left or changed peerId
+
     Array.from(activeCallsRef.current.keys()).forEach((existingPeerId) => {
       if (!activePeerIds.has(existingPeerId)) {
         removeRemotePeer(existingPeerId);
@@ -259,7 +220,24 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   };
 
   const handleToggleDeafen = () => {
-    setIsDeafened((prev) => !prev);
+    setIsDeafened((prev) => {
+      const nextDeafened = !prev;
+      if (!nextDeafened) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          ctx.resume().catch(() => {}).finally(() => ctx.close().catch(() => {}));
+        }
+        remoteAudioRefs.current.forEach((audioEl) => {
+          if (audioEl) {
+            audioEl.muted = false;
+            audioEl.volume = 1;
+            audioEl.play().catch(() => {});
+          }
+        });
+      }
+      return nextDeafened;
+    });
   };
 
   const handleCardBackChange = (e) => {
@@ -614,20 +592,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
                     if (el.srcObject !== stream) {
                       el.srcObject = stream;
                     }
-                    el.play()
-                      .then(() => {
-                        if (!loggedPlayingRef.current.has(remotePeerId)) {
-                          loggedPlayingRef.current.add(remotePeerId);
-                          logVoiceDebug('audio_playing', { remotePeerId });
-                        }
-                      })
-                      .catch((err) =>
-                        logVoiceDebug('audio_play_failed', {
-                          remotePeerId,
-                          name: err?.name,
-                          message: err?.message,
-                        })
-                      );
+                    el.play().catch(() => {});
                   } else {
                     remoteAudioRefs.current.delete(remotePeerId);
                   }
