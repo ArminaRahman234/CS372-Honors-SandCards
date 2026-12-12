@@ -1,12 +1,43 @@
 import React, { useRef, useState, useEffect } from 'react';
 import Card, { CardBack } from './Card';
 
+const TABLE_THEMES = {
+  emerald: {
+    rgb: '6, 95, 70',
+    borderClass: 'border-amber-900',
+  },
+  ocean: {
+    rgb: '30, 58, 138',
+    borderClass: 'border-sky-950',
+  },
+  burgundy: {
+    rgb: '127, 29, 29',
+    borderClass: 'border-amber-950',
+  },
+  slate: {
+    rgb: '30, 41, 59',
+    borderClass: 'border-slate-950',
+  },
+};
+
+const TABLE_SHAPES = {
+  rounded: 'rounded-3xl',
+  oval: 'rounded-[96px]',
+  square: 'rounded-xl',
+};
+
 export default function Table({
   tableCards = [],
   deckCount = 0,
   actionLog = [],
   backStyle = 'B1',
+  tableTheme = 'emerald',
+  tableOpacity = 100,
+  tableShape = 'rounded',
   defaultPlayFaceUp = false,
+  onToggleDefaultPlayFace,
+  isMultiSelectMode: controlledMultiSelect,
+  onToggleMultiSelect,
   tableRef: externalTableRef,
   handRef,
   onHandHoverChange,
@@ -29,8 +60,37 @@ export default function Table({
 
   const [draggingPositions, setDraggingPositions] = useState(null);
   const [selectedCardIds, setSelectedCardIds] = useState([]);
-  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+  const [localMultiSelectMode, setLocalMultiSelectMode] = useState(false);
   const [isShuffling, setIsShuffling] = useState(false);
+
+  const isMultiSelectMode =
+    typeof controlledMultiSelect === 'boolean'
+      ? controlledMultiSelect
+      : localMultiSelectMode;
+
+  const toggleMultiSelectMode = () => {
+    if (onToggleMultiSelect) {
+      onToggleMultiSelect();
+      if (isMultiSelectMode) {
+        setSelectedCardIds([]);
+      }
+      return;
+    }
+
+    setLocalMultiSelectMode((prev) => {
+      const next = !prev;
+      if (!next) {
+        setSelectedCardIds([]);
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!isMultiSelectMode) {
+      setSelectedCardIds([]);
+    }
+  }, [isMultiSelectMode]);
 
   useEffect(() => {
     const validIds = new Set(tableCards.map((c) => c.id));
@@ -53,6 +113,10 @@ export default function Table({
   const selectedCards = tableCards.filter((c) => selectedCardIds.includes(c.id));
   const primarySelectedCard =
     selectedCards.length === 1 ? selectedCards[0] : null;
+
+  const activeTheme = TABLE_THEMES[tableTheme] || TABLE_THEMES.emerald;
+  const shapeClass = TABLE_SHAPES[tableShape] || TABLE_SHAPES.rounded;
+  const alpha = Math.max(0.5, Math.min(1, Number(tableOpacity) / 100));
 
   const applyFaceState = (card, targetFaceUp) => {
     if (!card) return;
@@ -274,12 +338,15 @@ export default function Table({
           setSelectedCardIds([]);
         }
       }}
-      className={`relative w-full h-[320px] sm:h-[420px] lg:h-[500px] rounded-3xl bg-emerald-800 border-8 border-amber-900 shadow-inner select-none ${
+      style={{
+        backgroundColor: `rgba(${activeTheme.rgb}, ${alpha})`,
+      }}
+      className={`relative w-full h-[320px] sm:h-[420px] lg:h-[500px] ${shapeClass} border-8 ${activeTheme.borderClass} shadow-inner select-none transition-[border-radius,border-color,background-color] duration-200 ${
         draggingPositions ? 'overflow-visible z-40' : 'overflow-hidden'
       }`}
     >
       {/* Dynamic mode-aware table instructions */}
-      <div className="absolute top-2.5 left-3 right-3 sm:top-3 sm:left-4 text-[11px] sm:text-xs text-emerald-100/90 pointer-events-none">
+      <div className="absolute top-2.5 left-6 right-6 sm:top-3 sm:left-10 sm:right-10 text-[11px] sm:text-xs text-emerald-100/90 pointer-events-none truncate">
         {isMultiSelectMode ? (
           <>
             <span className="sm:hidden">
@@ -344,27 +411,28 @@ export default function Table({
         </span>
       </div>
 
-      {/* Play mode badge, Multi-Select toggle, and card/pile actions */}
+      {/* Play mode toggle, Multi-Select toggle, and card/pile actions */}
       <div
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
         className="absolute top-10 sm:top-9 right-3 left-3 z-30 flex flex-wrap items-center justify-end gap-1.5"
       >
-        <span className="px-2 py-0.5 rounded-lg bg-emerald-950/75 border border-emerald-500/30 text-emerald-100/90 text-[11px] font-medium">
+        <button
+          type="button"
+          onClick={() => onToggleDefaultPlayFace?.()}
+          title="Toggle default face orientation for newly played cards"
+          className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+            defaultPlayFaceUp
+              ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-100 hover:bg-emerald-500/30'
+              : 'bg-emerald-950/75 border-emerald-500/30 text-emerald-100/90 hover:bg-emerald-900'
+          }`}
+        >
           Play mode: {defaultPlayFaceUp ? 'Face Up' : 'Face Down'}
-        </span>
+        </button>
 
         <button
           type="button"
-          onClick={() =>
-            setIsMultiSelectMode((prev) => {
-              const next = !prev;
-              if (!next) {
-                setSelectedCardIds([]);
-              }
-              return next;
-            })
-          }
+          onClick={toggleMultiSelectMode}
           className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold transition-colors ${
             isMultiSelectMode
               ? 'bg-amber-400 text-slate-950 border-amber-300'

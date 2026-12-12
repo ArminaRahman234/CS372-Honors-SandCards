@@ -8,8 +8,16 @@ export default function Settings({
   isHost,
   cardBack,
   onCardBackChange,
+  tableTheme = 'emerald',
+  onTableThemeChange,
+  tableOpacity = 100,
+  onTableOpacityChange,
+  tableShape = 'rounded',
+  onTableShapeChange,
   defaultPlayFaceUp,
   onToggleDefaultPlayFace,
+  isMultiSelectMode = false,
+  onToggleMultiSelect,
   onSaveSession,
   onLeaveRoom,
 }) {
@@ -48,6 +56,8 @@ export default function Settings({
             <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Personalization
             </h4>
+
+            {/* Card Back Design */}
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <label
                 htmlFor="settings-card-back"
@@ -70,13 +80,85 @@ export default function Settings({
                 Applies to your view of face-down cards and deck.
               </p>
             </div>
+
+            {/* Theme */}
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <label
+                htmlFor="settings-theme"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Theme
+              </label>
+              <select
+                id="settings-theme"
+                value={tableTheme}
+                onChange={onTableThemeChange}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-800"
+              >
+                <option value="emerald">Emerald Felt (Classic)</option>
+                <option value="ocean">Midnight Ocean</option>
+                <option value="burgundy">Royal Burgundy</option>
+                <option value="slate">Charcoal Slate</option>
+              </select>
+            </div>
+
+            {/* Background Transparency */}
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="settings-table-opacity"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Table Opacity
+                </label>
+                <span className="text-xs font-semibold text-slate-700">{tableOpacity}%</span>
+              </div>
+              <input
+                id="settings-table-opacity"
+                type="range"
+                min={60}
+                max={100}
+                step={5}
+                value={tableOpacity}
+                onChange={onTableOpacityChange}
+                className="w-full accent-slate-800 cursor-pointer"
+              />
+            </div>
+
+            {/* Table Shape */}
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <span className="block text-sm font-medium text-slate-800">
+                Table Shape
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: 'rounded', label: 'Rounded' },
+                  { id: 'oval', label: 'Oval' },
+                  { id: 'square', label: 'Square' },
+                ].map((shape) => (
+                  <button
+                    key={shape.id}
+                    type="button"
+                    onClick={() => onTableShapeChange?.({ target: { value: shape.id } })}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-semibold border transition-colors ${
+                      tableShape === shape.id
+                        ? 'bg-slate-800 text-white border-slate-800'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    {shape.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
-          {/* Table / Room Rules Section */}
+          {/* Table / Room Rules & Selection Section */}
           <div className="space-y-3">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Table Play Orientation
+              Table Play & Selection
             </h4>
+
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
               <div>
                 <div className="text-sm font-medium text-slate-800">
@@ -96,6 +178,28 @@ export default function Settings({
                 }`}
               >
                 {defaultPlayFaceUp ? 'Face Up' : 'Face Down'}
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-medium text-slate-800">
+                  Multi-Select Mode
+                </div>
+                <p className="text-xs text-slate-500">
+                  Tap cards to select a group, grab nearby piles, and move or stack them together.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleMultiSelect}
+                className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  isMultiSelectMode
+                    ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                    : 'bg-slate-700 text-white hover:bg-slate-600'
+                }`}
+              >
+                {isMultiSelectMode ? 'On' : 'Off'}
               </button>
             </div>
           </div>
