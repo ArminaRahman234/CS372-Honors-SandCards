@@ -38,6 +38,7 @@ export default function Table({
   onToggleDefaultPlayFace,
   isMultiSelectMode: controlledMultiSelect,
   onToggleMultiSelect,
+  hasHand = false,
   tableRef: externalTableRef,
   handRef,
   onHandHoverChange,
@@ -120,6 +121,10 @@ export default function Table({
   const activeTheme = TABLE_THEMES[tableTheme] || TABLE_THEMES.emerald;
   const shapeClass = TABLE_SHAPES[tableShape] || TABLE_SHAPES.rounded;
   const alpha = Math.max(0.5, Math.min(1, Number(tableOpacity) / 100));
+  
+  const tableHeightClass = hasHand
+    ? 'h-[clamp(420px,48dvh,500px)]'
+    : 'h-[clamp(460px,54dvh,600px)]';
 
   const applyFaceState = (card, targetFaceUp) => {
     if (!card) return;
@@ -317,7 +322,6 @@ export default function Table({
 
     setDraggingPositions(null);
 
-    // 2 taps/clicks -> pick up card (in both modes); 1 tap/click -> select (Multi-Select On) or flip (Multi-Select Off)
     if (clickTimerRef.current && clickTimerRef.current.cardId === card.id) {
       clearTimeout(clickTimerRef.current.timer);
       clickTimerRef.current = null;
@@ -353,7 +357,7 @@ export default function Table({
       style={{
         backgroundColor: `rgba(${activeTheme.rgb}, ${alpha})`,
       }}
-      className={`relative w-full h-[clamp(340px,52dvh,560px)] ${shapeClass} border-4 sm:border-8 ${activeTheme.borderClass} shadow-inner select-none overflow-hidden transition-[border-radius,border-color,background-color] duration-200 ${
+      className={`relative w-full ${tableHeightClass} ${shapeClass} border-4 sm:border-8 ${activeTheme.borderClass} shadow-inner select-none overflow-hidden transition-[border-radius,border-color,background-color,height] duration-200 ${
         draggingPositions ? 'z-40' : ''
       }`}
     >
