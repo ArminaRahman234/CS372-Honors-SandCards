@@ -489,6 +489,19 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     setConfirmKickId(null);
   };
 
+  const handleSetCardFace = (cardId, faceUp) => {
+    socket.emit('set_card_face', { roomCode, cardId, faceUp });
+  };
+
+  const defaultPlayFaceUp = Boolean(gameState?.defaultPlayFaceUp);
+
+  const handleToggleDefaultPlayFace = () => {
+    socket.emit('set_default_play_face', {
+      roomCode,
+      faceUp: !defaultPlayFaceUp,
+    });
+  };
+
   return (
     <div className="room-session max-w-6xl mx-auto px-3 py-4 pb-52 sm:p-5 sm:pb-56 space-y-4 sm:space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -574,6 +587,18 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
             className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-slate-200 text-slate-800 text-xs sm:text-sm hover:bg-slate-300"
           >
             Leave Room
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleDefaultPlayFace}
+            title="Controls whether cards played from your hand land face-up or face-down"
+            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded text-xs sm:text-sm font-medium ${
+              defaultPlayFaceUp
+                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                : 'bg-slate-700 text-white hover:bg-slate-600'
+            }`}
+          >
+            {defaultPlayFaceUp ? 'Play: Face Up' : 'Play: Face Down'}
           </button>
         </div>
       </div>
@@ -729,11 +754,13 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
             deckCount={deckCount}
             actionLog={gameState?.actionLog || []}
             backStyle={cardBack}
+            defaultPlayFaceUp={defaultPlayFaceUp}
             tableRef={tableRef}
             handRef={handRef}
             onHandHoverChange={setIsHandDropTarget}
             onMoveCard={handleMoveCard}
             onFlipCard={handleFlipCard}
+            onSetCardFace={handleSetCardFace}
             onPickupCard={handlePickupCard}
             onDrawCard={handleDrawCard}
           />

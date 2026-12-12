@@ -446,9 +446,18 @@ io.on('connection', (socket) => {
     const room = rooms.get(roomCode);
     if (!room) return;
 
+    const playFaceUp = Boolean(room.gameState.defaultPlayFaceUp);
     playCardToTable(room.gameState, socket.id, cardId, x, y);
+    const playedCard = room.gameState.tableCards.find((c) => c.id === cardId);
+    if (playedCard) {
+      playedCard.faceUp = playFaceUp;
+    }
+
     const actor = room.players.find((p) => p.id === socket.id)?.username || 'Someone';
-    logAction(room, `${actor} played a card face-down to the table.`);
+    logAction(
+      room,
+      `${actor} played a card ${playFaceUp ? 'face-up' : 'face-down'} to the table.`
+    );
     broadcastGameState(roomCode, room);
     saveRoomState(roomCode, room.gameState);
   });
@@ -475,6 +484,41 @@ io.on('connection', (socket) => {
     const flippedCard = room.gameState.tableCards.find((c) => c.id === cardId);
     const stateText = flippedCard?.faceUp ? `revealed ${flippedCard.id}` : 'flipped a card face-down';
     logAction(room, `${actor} ${stateText}.`);
+    broadcastGameState(roomCode, room);
+    saveRoomState(roomCode, room.gameState);
+  });
+
+  // Event: Explicitly set a table card face-up or face-down
+  socket.on('set_card_face', ({ roomCode, cardId, faceUp }) => {
+    const room = rooms.get(roomCode);
+    if (!room) return;
+
+    const targetCard = room.gameState.tableCards?.find((c) => c.id === cardId);
+    if (!targetCard) return;
+
+    const nextFaceUp = Boolean(faceUp);
+    if (targetCard.faceUp === nextFaceUp) return;
+
+    targetCard.faceUp = nextFaceUp;
+    const actor = room.players.find((p) => p.id === socket.id)?.username || 'Someone';
+    const stateText = nextFaceUp ? `revealed ${targetCard.id}` : 'turned a card face-down';
+    logAction(room, `${actor} ${stateText}.`);
+    broadcastGameState(roomCode, room);
+    saveRoomState(roomCode, room.gameState);
+  });
+
+  // Event: Toggle room-wide default face orientation when cards are played to the table
+  socket.on('set_default_play_face', ({ roomCode, faceUp }) => {
+    const room = rooms.get(roomCode);
+    if (!room) return;
+
+    const nextFaceUp = Boolean(faceUp);
+    room.gameState.defaultPlayFaceUp = nextFaceUp;
+    const actor = room.players.find((p) => p.id === socket.id)?.username || 'Someone';
+    logAction(
+      room,
+      `${actor} set new table cards to appear ${nextFaceUp ? 'face-up' : 'face-down'}.`
+    );
     broadcastGameState(roomCode, room);
     saveRoomState(roomCode, room.gameState);
   });

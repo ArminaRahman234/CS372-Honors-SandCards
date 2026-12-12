@@ -6,11 +6,13 @@ export default function Table({
   deckCount = 0,
   actionLog = [],
   backStyle = 'B1',
+  defaultPlayFaceUp = false,
   tableRef: externalTableRef,
   handRef,
   onHandHoverChange,
   onMoveCard,
   onFlipCard,
+  onSetCardFace,
   onPickupCard,
   onDrawCard,
 }) {
@@ -23,7 +25,14 @@ export default function Table({
 
   // Local optimistic position while dragging so movement feels instant at 60fps
   const [draggingCard, setDraggingCard] = useState(null);
+  const [selectedCardId, setSelectedCardId] = useState(null);
   const [isShuffling, setIsShuffling] = useState(false);
+
+  useEffect(() => {
+    if (selectedCardId && !tableCards.some((c) => c.id === selectedCardId)) {
+      setSelectedCardId(null);
+    }
+  }, [tableCards, selectedCardId]);
 
   useEffect(() => {
     const latestEntry = actionLog[actionLog.length - 1];
@@ -37,6 +46,17 @@ export default function Table({
       return () => clearTimeout(timer);
     }
   }, [actionLog]);
+
+  const selectedCard = tableCards.find((c) => c.id === selectedCardId) || null;
+
+  const applyFaceState = (card, targetFaceUp) => {
+    if (!card) return;
+    if (onSetCardFace) {
+      onSetCardFace(card.id, targetFaceUp);
+    } else if (card.faceUp !== targetFaceUp) {
+      onFlipCard?.(card.id);
+    }
+  };
 
   const handlePointerDown = (e, card) => {
     // Only respond to primary mouse button / touch
@@ -144,11 +164,13 @@ export default function Table({
       }
 
       onMoveCard(card.id, finalX, finalY, true);
+      setSelectedCardId(card.id);
       setDraggingCard(null);
       return;
     }
 
     setDraggingCard(null);
+    setSelectedCardId(card.id);
 
     // Distinguish single-click (flip) from double-click (pick up)
     if (clickTimerRef.current) {
@@ -166,6 +188,7 @@ export default function Table({
   return (
     <div
       ref={tableRef}
+      onClick={() => setSelectedCardId(null)}
       className={`relative w-full h-[320px] sm:h-[420px] lg:h-[500px] rounded-3xl bg-emerald-800 border-8 border-amber-900 shadow-inner select-none ${
         draggingCard ? 'overflow-visible z-40' : 'overflow-hidden'
       }`}
@@ -180,7 +203,10 @@ export default function Table({
 
       {/* Center Deck Pile */}
       <div
-        onClick={deckCount > 0 ? onDrawCard : undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (deckCount > 0) onDrawCard?.();
+        }}
         title={deckCount > 0 ? 'Click to draw 1 card' : 'Deck is empty'}
         className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
           deckCount > 0 ? 'cursor-pointer hover:scale-105 transition-transform' : 'opacity-40 cursor-not-allowed'
@@ -218,37 +244,80 @@ export default function Table({
         </span>
       </div>
 
+      {/* Room play orientation & selected card face toggle */}
+      <div className="absolute top-8 sm:top-3 right-3 z-30 flex flex-wrap items-center justify-end gap-1.5">
+        <span className="px-2 py-0.5 rounded-lg bg-emerald-950/75 border border-emerald-500/30 text-emerald-100/90 text-[11px] font-medium">
+          Play mode: {defaultPlayFaceUp ? 'Face Up' : 'Face Down'}
+        </span>
+
+        {selectedCard && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-950/90 border border-emerald-400/50 text-emerald-50 text-[11px] shadow"
+          >
+            <button
+              type="button"
+              onClick={() => applyFaceState(selectedCard, true)}
+              className={`px-1.5 py-0.5 rounded font-medium ${
+                selectedCard.faceUp
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'bg-emerald-800/80 text-emerald-100 hover:bg-emerald-700'
+              }`}
+            >
+              Face Up
+            </button>
+            <button
+              type="button"
+              onClick={() => applyFaceState(selectedCard, false)}
+              className={`px-1.5 py-0.5 rounded font-medium ${
+                !selectedCard.faceUp
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'bg-emerald-800/80 text-emerald-100 hover:bg-emerald-700'
+              }`}
+            >
+              Face Down
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Shared Table Cards */}
       {[...tableCards]
         .sort((a, b) => (a.zIndex || 1) - (b.zIndex || 1))
         .map((card) => {
-        const isBeingDragged = draggingCard?.id === card.id;
-        const posX = isBeingDragged ? draggingCard.x : card.x || 0;
-        const posY = isBeingDragged ? draggingCard.y : card.y || 0;
+          const isBeingDragged = draggingCard?.id === card.id;
+          const isSelected = selectedCardId === card.id;
+          const posX = isBeingDragged ? draggingCard.x : card.x || 0;
+          const posY = isBeingDragged ? draggingCard.y : card.y || 0;
 
-        return (
-          <div
-            key={card.id}
-            onPointerDown={(e) => handlePointerDown(e, card)}
-            onPointerMove={handlePointerMove}
-            onPointerUp={(e) => handlePointerUp(e, card)}
-            style={{
-              position: 'absolute',
-              left: '50%',
-              top: '50%',
-              transform: `translate(calc(-50% + ${posX}px), calc(-50% + ${posY}px))`,
-              zIndex: isBeingDragged ? 9999 : card.zIndex || 1,
-              touchAction: 'none',
-            }}
-          >
-            <Card
-              card={card}
-              backStyle={backStyle}
-              className={isBeingDragged ? 'scale-105 shadow-2xl cursor-grabbing' : 'hover:scale-105 cursor-grab'}
-            />
-          </div>
-        );
-      })}
+          return (
+            <div
+              key={card.id}
+              onPointerDown={(e) => handlePointerDown(e, card)}
+              onPointerMove={handlePointerMove}
+              onPointerUp={(e) => handlePointerUp(e, card)}
+              style={{
+                position: 'absolute',
+                left: '50%',
+                top: '50%',
+                transform: `translate(calc(-50% + ${posX}px), calc(-50% + ${posY}px))`,
+                zIndex: isBeingDragged ? 9999 : card.zIndex || 1,
+                touchAction: 'none',
+              }}
+            >
+              <Card
+                card={card}
+                backStyle={backStyle}
+                className={`${
+                  isBeingDragged
+                    ? 'scale-105 shadow-2xl cursor-grabbing'
+                    : 'hover:scale-105 cursor-grab'
+                } ${isSelected ? 'ring-2 ring-amber-300 shadow-lg' : ''}`}
+              />
+            </div>
+          );
+        })}
     </div>
   );
 }
