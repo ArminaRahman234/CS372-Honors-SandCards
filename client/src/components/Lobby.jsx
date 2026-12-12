@@ -1,4 +1,3 @@
-// client/src/components/Lobby.jsx
 import React, { useState, useEffect } from 'react';
 import { io } from 'socket.io-client';
 
@@ -143,44 +142,46 @@ export default function Lobby() {
           </div>
         )}
 
-        <div>
-          <label htmlFor="username" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
-            Display Name
-          </label>
-          <input
-            id="username"
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="Enter your name (e.g., host)"
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          />
-        </div>
-
-        <form onSubmit={handleJoinRoom} className="space-y-2">
-          <label htmlFor="roomCode" className="block text-xs sm:text-sm font-medium text-slate-700">
-            Join or Resume by Room Code
-          </label>
-          <div className="flex gap-2">
+        <form onSubmit={handleJoinRoom} className="space-y-4">
+          <div>
+            <label htmlFor="username" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
+              Display Name
+            </label>
             <input
-              id="roomCode"
+              id="username"
               type="text"
-              value={joinCode}
-              onChange={(e) => {
-                const raw = e.target.value.trim();
-                const urlMatch = raw.match(/\/room\/([A-Za-z0-9]{4,10})/i);
-                setJoinCode((urlMatch ? urlMatch[1] : raw).toUpperCase().slice(0, 6));
-              }}
-              placeholder="e.g. 8306F3 or link"
-              className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Enter your name (e.g., host)"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
             />
-            <button
-              type="submit"
-              disabled={loading}
-              className="shrink-0 px-3 sm:px-4 py-2 rounded-lg bg-slate-900 text-white text-xs sm:text-sm font-medium hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
-            >
-              {savedPreview ? 'Resume Room' : 'Join Room'}
-            </button>
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="roomCode" className="block text-xs sm:text-sm font-medium text-slate-700">
+              Join by Room Code
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="roomCode"
+                type="text"
+                value={joinCode}
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  const urlMatch = raw.match(/\/room\/([A-Za-z0-9]{4,10})/i);
+                  setJoinCode((urlMatch ? urlMatch[1] : raw).toUpperCase().slice(0, 6));
+                }}
+                placeholder="e.g. 8306F3 or link"
+                className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                className="shrink-0 px-3 sm:px-4 py-2 rounded-lg bg-slate-900 text-white text-xs sm:text-sm font-medium hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+              >
+                Join Room
+              </button>
+            </div>
           </div>
         </form>
 
