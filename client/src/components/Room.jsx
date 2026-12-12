@@ -271,7 +271,8 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     };
   }, [onLeaveRoom]);
 
-  const { roomCode, players, gameState } = roomData;
+  const { roomCode, roomName, players, gameState } = roomData;
+  const displayRoomName = roomName || gameState?.roomName || '';
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -349,8 +350,19 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   return (
     <div className="room-session max-w-6xl mx-auto px-3 py-4 pb-52 sm:p-5 sm:pb-56 space-y-4 sm:space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div className="flex items-center justify-between sm:justify-start gap-2">
-          <h2 className="text-lg sm:text-xl font-bold">Room Code: {roomCode}</h2>
+        <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2">
+          {displayRoomName && (
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900">{displayRoomName}</h2>
+          )}
+          <span
+            className={
+              displayRoomName
+                ? 'text-xs sm:text-sm font-semibold text-slate-600'
+                : 'text-lg sm:text-xl font-bold'
+            }
+          >
+            Room Code: {roomCode}
+          </span>
           <button
             onClick={() => {
               navigator.clipboard?.writeText(`${window.location.origin}/room/${roomCode}`);
