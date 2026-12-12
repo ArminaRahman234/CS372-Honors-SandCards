@@ -25,6 +25,12 @@ vi.mock('peerjs', () => ({
   }),
 }));
 
+vi.mock('@react-oauth/google', () => ({
+  GoogleOAuthProvider: ({ children }) => <>{children}</>,
+  GoogleLogin: () => <button type="button">Sign in with Google</button>,
+  googleLogout: vi.fn(),
+}));
+
 vi.mock('@letele/playing-cards', () => {
   const makeCard = (name) => {
     const Component = (props) => <svg data-testid={`deck-${name}`} {...props} />;
@@ -214,6 +220,9 @@ describe('Integration: Host, Dealer, Scoreboard, and Voice controls', () => {
       isMuted: false,
     });
     expect(getByText('Mic: On')).toBeInTheDocument();
+
+    fireEvent.click(getByText('Speaker: Off'));
+    expect(getByText('Speaker: On')).toBeInTheDocument();
 
     fireEvent.click(getByText('Speaker: On'));
     expect(getByText('Speaker: Off')).toBeInTheDocument();

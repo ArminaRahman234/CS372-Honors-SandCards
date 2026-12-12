@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { io } from 'socket.io-client';
+import { GoogleLogin, googleLogout } from '@react-oauth/google';
 
 // Export shared socket instance
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:4000';
@@ -10,15 +11,62 @@ function getRoomCodeFromPath() {
   return match ? match[1].toUpperCase() : '';
 }
 
-export default function Lobby() {
+export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
   const initialPathCode = getRoomCodeFromPath();
   const [mode, setMode] = useState(() => (initialPathCode ? 'join' : 'create'));
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(() => user?.name || '');
   const [roomName, setRoomName] = useState('');
   const [joinCode, setJoinCode] = useState(initialPathCode);
   const [savedPreview, setSavedPreview] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (user?.name && !username.trim()) {
+      setUsername(user.name);
+    }
+  }, [user?.name]);
+
+  const handleGoogleSuccess = async (credentialResponse) => {
+    if (!credentialResponse?.credential) {
+      setError('Google sign-in did not return a credential.');
+      return;
+    }
+
+    setAuthLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch(`${SERVER_URL}/api/auth/google`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential: credentialResponse.credential }),
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success || !data.user) {
+        throw new Error(data.message || 'Google sign-in failed.');
+      }
+
+      onLoginSuccess?.(data.user);
+      if (data.user.name) {
+        setUsername(data.user.name);
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to sign in with Google.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleGoogleSignOut = () => {
+    if (user?.name && username === user.name) {
+      setUsername('');
+    }
+    googleLogout();
+    onLogout?.();
+  };
 
   useEffect(() => {
     socket.on('error_message', (msg) => {
@@ -130,6 +178,57 @@ export default function Lobby() {
           <p className="text-xs sm:text-sm text-slate-500">
             Real-time multiplayer tabletop card sandbox
           </p>
+        </div>
+
+        {/* Google Account Sign-In / Profile */}
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+          {user ? (
+            <>
+              <div className="flex items-center gap-2.5 min-w-0">
+                {user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name || 'Google user'}
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-8 rounded-full border border-slate-300 shrink-0"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                    {(user.name || user.email || 'G').charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
+                    {user.name}
+                  </div>
+                  {user.email && (
+                    <div className="text-[11px] text-slate-500 truncate">{user.email}</div>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleGoogleSignOut}
+                className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Sign out
+              </button>
+            </>
+          ) : (
+            <div className="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <span className="text-xs text-slate-600">
+                {authLoading ? 'Signing in...' : 'Sign in with Google or continue as guest'}
+              </span>
+              <div className="shrink-0">
+                <GoogleLogin
+                  onSuccess={handleGoogleSuccess}
+                  onError={() => setError('Google sign-in was cancelled or failed.')}
+                  size="medium"
+                  shape="pill"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Mode Switcher */}

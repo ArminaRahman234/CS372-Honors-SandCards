@@ -94,7 +94,10 @@ export default function Table({
 
   useEffect(() => {
     const validIds = new Set(tableCards.map((c) => c.id));
-    setSelectedCardIds((prev) => prev.filter((id) => validIds.has(id)));
+    setSelectedCardIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
   }, [tableCards]);
 
   useEffect(() => {

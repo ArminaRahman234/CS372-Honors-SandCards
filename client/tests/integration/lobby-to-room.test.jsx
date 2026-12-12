@@ -26,6 +26,12 @@ vi.mock('peerjs', () => ({
   }),
 }));
 
+vi.mock('@react-oauth/google', () => ({
+  GoogleOAuthProvider: ({ children }) => <>{children}</>,
+  GoogleLogin: () => <button type="button">Sign in with Google</button>,
+  googleLogout: vi.fn(),
+}));
+
 vi.mock('@letele/playing-cards', () => {
   const makeCard = (name) => {
     const Component = (props) => <svg data-testid={`deck-${name}`} {...props} />;
@@ -130,6 +136,7 @@ describe('Integration: Lobby <-> Room lifecycle', () => {
     expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/room/AB12CD');
     expect(queryByText(/Enter your name/i)).not.toBeInTheDocument();
 
+    fireEvent.click(getByRole('button', { name: 'Settings' }));
     fireEvent.click(getByText(/Leave Room/i));
     expect(mockSocket.emit).toHaveBeenCalledWith('leave_room', { roomCode: 'AB12CD' });
     expect(replaceStateSpy).toHaveBeenCalledWith(null, '', '/');
@@ -147,7 +154,7 @@ describe('Integration: Lobby <-> Room lifecycle', () => {
       configurable: true,
     });
 
-    const { getByText, queryByText } = render(<App />);
+    const { getByText, getByRole, queryByText } = render(<App />);
     await waitFor(() => {
       expect(getSocketHandler('room_updated')).toBeTypeOf('function');
     });
@@ -182,6 +189,7 @@ describe('Integration: Lobby <-> Room lifecycle', () => {
       expect.stringContaining('/room/SAVE01')
     );
 
+    fireEvent.click(getByRole('button', { name: 'Settings' }));
     fireEvent.click(getByText('Save Session'));
     expect(mockSocket.emit).toHaveBeenCalledWith('save_session', {
       roomCode: 'SAVE01',

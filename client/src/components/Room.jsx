@@ -21,7 +21,14 @@ const SCREEN_BACKDROPS = {
   slate: 'bg-slate-900/[0.16]',
 };
 
-export default function Room({ roomData, mySocketId, onLeaveRoom }) {
+export default function Room({
+  roomData,
+  mySocketId,
+  user = null,
+  onLoginSuccess,
+  onLogout,
+  onLeaveRoom,
+}) {
   const currentId = mySocketId || socket.id;
 
   const tableRef = useRef(null);
@@ -868,6 +875,9 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
           onClose={() => setIsSettingsOpen(false)}
           roomCode={roomCode}
           roomName={displayRoomName}
+          user={user}
+          onLoginSuccess={onLoginSuccess}
+          onLogout={onLogout}
           isHost={isHost}
           cardBack={cardBack}
           onCardBackChange={handleCardBackChange}

@@ -25,6 +25,12 @@ vi.mock('peerjs', () => ({
   }),
 }));
 
+vi.mock('@react-oauth/google', () => ({
+  GoogleOAuthProvider: ({ children }) => <>{children}</>,
+  GoogleLogin: () => <button type="button">Sign in with Google</button>,
+  googleLogout: vi.fn(),
+}));
+
 vi.mock('@letele/playing-cards', () => {
   const makeCard = (name) => {
     const Component = (props) => <svg data-testid={`deck-${name}`} {...props} />;
@@ -80,6 +86,7 @@ describe('Room', () => {
     vi.clearAllMocks();
     localStorage.clear();
     vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -87,7 +94,7 @@ describe('Room', () => {
   });
 
   it('renders room code, players, and persists cardBack changes to localStorage', () => {
-    const { getByText, getAllByText, getByLabelText } = render(
+    const { getByText, getAllByText, getByRole, getByLabelText } = render(
       <Room roomData={baseRoomData} mySocketId="p1" onLeaveRoom={vi.fn()} />
     );
 
@@ -96,7 +103,8 @@ describe('Room', () => {
     expect(getByText('Alice')).toBeInTheDocument();
     expect(getAllByText('Bob').length).toBeGreaterThanOrEqual(1);
 
-    const select = getByLabelText(/card back:/i);
+    fireEvent.click(getByRole('button', { name: 'Settings' }));
+    const select = getByLabelText(/card back design/i);
     fireEvent.change(select, { target: { value: 'classic-blue' } });
 
     expect(select.value).toBe('classic-blue');
@@ -106,7 +114,7 @@ describe('Room', () => {
   it('emits dealer and host actions when hostKey is present and user is dealer', () => {
     localStorage.setItem('hostKey_RM1234', 'host-secret');
 
-    const { getByText, getByLabelText, getAllByText } = render(
+    const { getByText, getByRole, getByLabelText, getAllByText } = render(
       <Room roomData={baseRoomData} mySocketId="p1" onLeaveRoom={vi.fn()} />
     );
 
@@ -121,6 +129,7 @@ describe('Room', () => {
       count: 3,
     });
 
+    fireEvent.click(getByRole('button', { name: 'Settings' }));
     fireEvent.click(getByText('Save Session'));
     expect(mockSocket.emit).toHaveBeenCalledWith('save_session', {
       roomCode: 'RM1234',
@@ -174,6 +183,68 @@ describe('Room', () => {
     await waitFor(() => {
       expect(window.alert).toHaveBeenCalledWith('Removed by host');
       expect(onLeaveRoom).toHaveBeenCalledTimes(1);
+    });
+  });
+
+    it('opens and closes the QR Code share modal with the room invite link', () => {
+    const { getByRole, getByText, queryByText } = render(
+      <Room roomData={baseRoomData} mySocketId="p1" onLeaveRoom={vi.fn()} />
+    );
+
+    expect(queryByText('Scan to Join')).not.toBeInTheDocument();
+
+    fireEvent.click(getByRole('button', { name: 'QR Code' }));
+    expect(getByText('Scan to Join')).toBeInTheDocument();
+    expect(getByText('Code: RM1234')).toBeInTheDocument();
+    expect(
+      getByText(`${window.location.origin}/room/RM1234`)
+    ).toBeInTheDocument();
+
+    fireEvent.click(getByRole('button', { name: 'Close' }));
+    expect(queryByText('Scan to Join')).not.toBeInTheDocument();
+  });
+
+  it('persists theme, opacity, shape, and multi-select settings and emits set_default_play_face', () => {
+    const { getByRole, getByLabelText } = render(
+      <Room roomData={baseRoomData} mySocketId="p1" onLeaveRoom={vi.fn()} />
+    );
+
+    fireEvent.click(getByRole('button', { name: 'Settings' }));
+
+    fireEvent.change(getByLabelText(/^theme$/i), { target: { value: 'ocean' } });
+    expect(localStorage.getItem('sandcards_tableTheme')).toBe('ocean');
+
+    fireEvent.change(getByLabelText(/table opacity/i), { target: { value: '80' } });
+    expect(localStorage.getItem('sandcards_tableOpacity')).toBe('80');
+
+    fireEvent.click(getByRole('button', { name: 'Oval' }));
+    expect(localStorage.getItem('sandcards_tableShape')).toBe('oval');
+
+    fireEvent.click(getByRole('button', { name: 'Off' }));
+    expect(localStorage.getItem('sandcards_multiSelectMode')).toBe('true');
+
+    fireEvent.click(getByRole('button', { name: 'Face Down' }));
+    expect(mockSocket.emit).toHaveBeenCalledWith('set_default_play_face', {
+      roomCode: 'RM1234',
+      faceUp: true,
+    });
+  });
+
+  it('registers PeerJS ID with the room when peer opens', async () => {
+    render(<Room roomData={baseRoomData} mySocketId="p1" onLeaveRoom={vi.fn()} />);
+
+    const peerOpenHandler = mockPeerInstance.on.mock.calls.find(
+      ([eventName]) => eventName === 'open'
+    )?.[1];
+    expect(peerOpenHandler).toBeTypeOf('function');
+
+    peerOpenHandler('peer-abc-999');
+
+    await waitFor(() => {
+      expect(mockSocket.emit).toHaveBeenCalledWith('register_peer', {
+        roomCode: 'RM1234',
+        peerId: 'peer-abc-999',
+      });
     });
   });
 });

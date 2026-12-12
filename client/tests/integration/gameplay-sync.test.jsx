@@ -25,6 +25,12 @@ vi.mock('peerjs', () => ({
   }),
 }));
 
+vi.mock('@react-oauth/google', () => ({
+  GoogleOAuthProvider: ({ children }) => <>{children}</>,
+  GoogleLogin: () => <button type="button">Sign in with Google</button>,
+  googleLogout: vi.fn(),
+}));
+
 vi.mock('@letele/playing-cards', () => {
   const makeCard = (name) => {
     const Component = (props) => <svg data-testid={`deck-${name}`} {...props} />;
@@ -103,7 +109,7 @@ describe('Integration: Gameplay & real-time state sync across Hand, Table, Seats
     expect(getAllByText('Bob').length).toBeGreaterThanOrEqual(2);
     expect(getByText('Your Private Hand (1)')).toBeInTheDocument();
 
-    const tableEl = container.querySelector('.bg-emerald-800');
+    const tableEl = container.querySelector('.border-amber-900');
     expect(tableEl).not.toBeNull();
     tableEl.getBoundingClientRect = () => ({
       left: 100,

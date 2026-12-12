@@ -4,6 +4,7 @@ import { Server } from 'socket.io';
 import cors from 'cors';
 import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
+import authRouter from './routes/auth.js';
 
 import {
   createInitialGameState,
@@ -73,7 +74,10 @@ app.use(
     credentials: true,
   })
 );
+
 app.use(express.json());
+app.use(express.json());
+app.use('/api/auth', authRouter);
 
 // In-memory storage for active room sessions
 const rooms = new Map();

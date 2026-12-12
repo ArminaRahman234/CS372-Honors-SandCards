@@ -1,10 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { GoogleLogin, googleLogout } from '@react-oauth/google';
+
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:4000';
 
 export default function Settings({
   isOpen,
   onClose,
   roomCode,
   roomName,
+  user = null,
+  onLoginSuccess,
+  onLogout,
   isHost,
   cardBack,
   onCardBackChange,
@@ -21,7 +27,39 @@ export default function Settings({
   onSaveSession,
   onLeaveRoom,
 }) {
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState(null);
+
   if (!isOpen) return null;
+
+  const handleGoogleSuccess = async (credentialResponse) => {
+    if (!credentialResponse?.credential) {
+      setAuthError('Google sign-in did not return a credential.');
+      return;
+    }
+
+    setAuthLoading(true);
+    setAuthError(null);
+
+    try {
+      const response = await fetch(`${SERVER_URL}/api/auth/google`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential: credentialResponse.credential }),
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success || !data.user) {
+        throw new Error(data.message || 'Google sign-in failed.');
+      }
+
+      onLoginSuccess?.(data.user);
+    } catch (err) {
+      setAuthError(err.message || 'Failed to sign in with Google.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
 
   return (
     <div
@@ -49,6 +87,68 @@ export default function Settings({
             >
               Close
             </button>
+          </div>
+
+          {/* Account Section */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Account
+            </h4>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+              {user ? (
+                <>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.name || 'Google user'}
+                        referrerPolicy="no-referrer"
+                        className="w-8 h-8 rounded-full border border-slate-300 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                        {(user.name || user.email || 'G').charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-slate-900 truncate">
+                        {user.name}
+                      </div>
+                      {user.email && (
+                        <div className="text-xs text-slate-500 truncate">{user.email}</div>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      googleLogout();
+                      onLogout?.();
+                    }}
+                    className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <div className="w-full space-y-2">
+                  <p className="text-xs text-slate-600">
+                    {authLoading
+                      ? 'Signing in...'
+                      : 'Playing as a guest. Sign in with Google to link your account:'}
+                  </p>
+                  <GoogleLogin
+                    onSuccess={handleGoogleSuccess}
+                    onError={() => setAuthError('Google sign-in was cancelled or failed.')}
+                    size="medium"
+                    shape="pill"
+                  />
+                  {authError && (
+                    <p className="text-xs text-red-600 break-words">{authError}</p>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Personalization Section */}
@@ -124,6 +224,8 @@ export default function Settings({
                 className="w-full accent-slate-800 cursor-pointer"
               />
             </div>
+
+
 
             {/* Table Shape */}
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">

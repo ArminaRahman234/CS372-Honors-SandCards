@@ -19,6 +19,18 @@ Run these commands inside `client/`:
 * `npm run test:unit` — Run unit tests (`vitest run tests/unit`)
 * `npm run test:integration` — Run integration tests (`vitest run tests/integration`)
 
+## Environment Variables
+
+Copy `.env.example` to `.env` (keep `.env` out of Git):
+
+```env
+VITE_GOOGLE_CLIENT_ID=
+VITE_SERVER_URL=http://localhost:4000
+```
+
+* `VITE_GOOGLE_CLIENT_ID` — Google OAuth 2.0 Web application Client ID used by @react-oauth/google for Google Sign-In
+* `VITE_SERVER_URL` — Backend REST API and Socket.IO server URL (defaults to http://localhost:4000 in Lobby.jsx if omitted)
+
 ## Project Layout
 
 * `src/components/` — Core UI and tabletop components:
