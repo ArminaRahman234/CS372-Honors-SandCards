@@ -7,6 +7,7 @@ import PlayerSeats from './PlayerSeats';
 import Hand from './Hand';
 import Scoreboard from './Scoreboard';
 import ActionLog from './ActionLog';
+import Settings from './Settings';
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -21,6 +22,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
 
   const [isHandDropTarget, setIsHandDropTarget] = useState(false);
   const [isScoreboardOpen, setIsScoreboardOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   
   const [cardBack, setCardBack] = useState(
     () => localStorage.getItem('sandcards_cardBack') || 'B1'
@@ -535,19 +537,6 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <label className="text-xs sm:text-sm text-slate-600 flex items-center gap-1">
-            Back:
-            <select
-              value={cardBack}
-              onChange={handleCardBackChange}
-              className="px-1.5 py-1 sm:px-2 sm:py-1.5 rounded border border-slate-300 bg-white text-slate-800 text-xs sm:text-sm"
-            >
-              <option value="B1">Gray</option>
-              <option value="B2">Pink</option>
-              <option value="classic-blue">Blue</option>
-              <option value="classic-red">Red</option>
-            </select>
-          </label>
           <button
             onClick={handleToggleMic}
             className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded text-xs sm:text-sm font-medium ${
@@ -574,31 +563,12 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
           >
             Scoreboard
           </button>
-          {localStorage.getItem(`hostKey_${roomCode}`) && (
-            <button
-              onClick={handleSaveSession}
-              className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-emerald-700 text-white text-xs sm:text-sm hover:bg-emerald-800"
-            >
-              Save Session
-            </button>
-          )}
-          <button
-            onClick={onLeaveRoom}
-            className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-slate-200 text-slate-800 text-xs sm:text-sm hover:bg-slate-300"
-          >
-            Leave Room
-          </button>
           <button
             type="button"
-            onClick={handleToggleDefaultPlayFace}
-            title="Controls whether cards played from your hand land face-up or face-down"
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded text-xs sm:text-sm font-medium ${
-              defaultPlayFaceUp
-                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                : 'bg-slate-700 text-white hover:bg-slate-600'
-            }`}
+            onClick={() => setIsSettingsOpen(true)}
+            className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded bg-slate-800 text-white text-xs sm:text-sm font-medium hover:bg-slate-700"
           >
-            {defaultPlayFaceUp ? 'Play: Face Up' : 'Play: Face Down'}
+            Settings
           </button>
         </div>
       </div>
@@ -814,6 +784,20 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
         currentSocketId={currentId}
         isDealer={isDealer}
         onScoreChange={handleScoreChange}
+      />
+
+      <Settings
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        roomCode={roomCode}
+        roomName={displayRoomName}
+        isHost={isHost}
+        cardBack={cardBack}
+        onCardBackChange={handleCardBackChange}
+        defaultPlayFaceUp={defaultPlayFaceUp}
+        onToggleDefaultPlayFace={handleToggleDefaultPlayFace}
+        onSaveSession={handleSaveSession}
+        onLeaveRoom={onLeaveRoom}
       />
 
       {/* QR Code Share Modal */}
