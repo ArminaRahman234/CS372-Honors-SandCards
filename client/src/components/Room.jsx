@@ -24,6 +24,7 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   const localStreamRef = useRef(null);
   const activeCallsRef = useRef(new Map());
   const remoteAudioRefs = useRef(new Map());
+  const loggedPlayingRef = useRef(new Set());
   const [myPeerId, setMyPeerId] = useState('');
   const [isMicOn, setIsMicOn] = useState(false);
   const [isDeafened, setIsDeafened] = useState(false);
@@ -37,7 +38,28 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
   };
 
   const attachRemoteStream = (remotePeerId, stream) => {
+    loggedPlayingRef.current.delete(remotePeerId);
     setRemoteStreams((prev) => ({ ...prev, [remotePeerId]: stream }));
+  };
+
+  const removeRemotePeer = (remotePeerId) => {
+    const existingCall = activeCallsRef.current.get(remotePeerId);
+    if (existingCall) {
+      try {
+        existingCall.close();
+      } catch {
+        // Ignore already-closed call errors
+      }
+      activeCallsRef.current.delete(remotePeerId);
+    }
+    remoteAudioRefs.current.delete(remotePeerId);
+    loggedPlayingRef.current.delete(remotePeerId);
+    setRemoteStreams((prev) => {
+      if (!(remotePeerId in prev)) return prev;
+      const next = { ...prev };
+      delete next[remotePeerId];
+      return next;
+    });
   };
 
   // Initialize PeerJS client and answer incoming audio calls
@@ -76,22 +98,26 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
 
       call.on('close', () => {
         logVoiceDebug('call_closed', { peer: call.peer });
-        activeCallsRef.current.delete(call.peer);
-        setRemoteStreams((prev) => {
-          const next = { ...prev };
-          delete next[call.peer];
-          return next;
-        });
+        removeRemotePeer(call.peer);
       });
 
       call.on('error', (err) => {
         logVoiceDebug('call_error', { peer: call.peer, message: err?.message });
+        removeRemotePeer(call.peer);
       });
     });
 
     return () => {
-      activeCallsRef.current.forEach((call) => call.close());
+      activeCallsRef.current.forEach((call) => {
+        try {
+          call.close();
+        } catch {
+          // Ignore cleanup errors
+        }
+      });
       activeCallsRef.current.clear();
+      remoteAudioRefs.current.clear();
+      loggedPlayingRef.current.clear();
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((t) => t.stop());
         localStreamRef.current = null;
@@ -108,25 +134,52 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     }
   }, [roomData?.roomCode, myPeerId]);
 
-  // Connect to any newly joined peers when our mic is active
+  // Connect to room peers with a peerId and prune peers no longer in the room
   useEffect(() => {
     const peer = peerRef.current;
-    const stream = localStreamRef.current;
-    if (!peer || !stream || !isMicOn) return;
+    if (!peer || !myPeerId) return;
 
-    (roomData?.players || []).forEach((p) => {
-      if (p.id === currentId || !p.peerId) return;
-      if (activeCallsRef.current.has(p.peerId)) return;
+    const currentPlayers = roomData?.players || [];
+    const activePeerIds = new Set(
+      currentPlayers
+        .filter((p) => p.id !== currentId && p.peerId && p.peerId !== myPeerId)
+        .map((p) => p.peerId)
+    );
 
-      const call = peer.call(p.peerId, stream);
+    // Clean up calls and streams for peers that left or changed peerId
+    Array.from(activeCallsRef.current.keys()).forEach((existingPeerId) => {
+      if (!activePeerIds.has(existingPeerId)) {
+        removeRemotePeer(existingPeerId);
+      }
+    });
+
+    activePeerIds.forEach((targetPeerId) => {
+      if (activeCallsRef.current.has(targetPeerId)) return;
+
+      const call = peer.call(targetPeerId, localStreamRef.current || undefined);
       if (!call) return;
-      activeCallsRef.current.set(p.peerId, call);
+      activeCallsRef.current.set(targetPeerId, call);
+      logVoiceDebug('outgoing_call', { toPeer: targetPeerId, isMicOn });
 
       call.on('stream', (remoteStream) => {
-        attachRemoteStream(p.peerId, remoteStream);
+        logVoiceDebug('remote_stream_received', {
+          fromPeer: targetPeerId,
+          audioTracks: remoteStream.getAudioTracks().length,
+        });
+        attachRemoteStream(targetPeerId, remoteStream);
+      });
+
+      call.on('close', () => {
+        logVoiceDebug('call_closed', { peer: targetPeerId });
+        removeRemotePeer(targetPeerId);
+      });
+
+      call.on('error', (err) => {
+        logVoiceDebug('call_error', { peer: targetPeerId, message: err?.message });
+        removeRemotePeer(targetPeerId);
       });
     });
-  }, [roomData?.players, currentId, isMicOn]);
+  }, [roomData?.players, currentId, myPeerId, isMicOn]);
 
   // Apply Deafen (speaker mute) across all active remote <audio> elements
   useEffect(() => {
@@ -521,7 +574,12 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
                       el.srcObject = stream;
                     }
                     el.play()
-                      .then(() => logVoiceDebug('audio_playing', { remotePeerId }))
+                      .then(() => {
+                        if (!loggedPlayingRef.current.has(remotePeerId)) {
+                          loggedPlayingRef.current.add(remotePeerId);
+                          logVoiceDebug('audio_playing', { remotePeerId });
+                        }
+                      })
                       .catch((err) =>
                         logVoiceDebug('audio_play_failed', {
                           remotePeerId,
