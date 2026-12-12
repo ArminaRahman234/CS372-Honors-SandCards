@@ -5,9 +5,29 @@ import { socket } from './components/Lobby'; // Import shared socket instance
 import Room from './components/Room';
 import './index.css';
 
+const USER_STORAGE_KEY = 'sandcards_google_user';
+
 export default function App() {
   const [roomData, setRoomData] = useState(null);
   const [mySocketId, setMySocketId] = useState(() => socket.id || '');
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem(USER_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const handleLoginSuccess = (verifiedUser) => {
+    setUser(verifiedUser);
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(verifiedUser));
+  };
+
+  const handleLogout = () => {
+    setUser(null);
+    localStorage.removeItem(USER_STORAGE_KEY);
+  };
 
   useEffect(() => {
     const syncSocketId = () => setMySocketId(socket.id || '');
@@ -65,11 +85,18 @@ export default function App() {
   return (
     <main className="app-container">
       {!roomData ? (
-        <Lobby />
+        <Lobby
+          user={user}
+          onLoginSuccess={handleLoginSuccess}
+          onLogout={handleLogout}
+        />
       ) : (
         <Room
           roomData={roomData}
           mySocketId={mySocketId}
+          user={user}
+          onLoginSuccess={handleLoginSuccess}
+          onLogout={handleLogout}
           onLeaveRoom={handleLeaveRoom}
         />
       )}
