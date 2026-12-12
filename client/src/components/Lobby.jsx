@@ -1,4 +1,3 @@
-// client/src/components/Lobby.jsx
 import React, { useState, useEffect } from 'react';
 import { io } from 'socket.io-client';
 
@@ -12,8 +11,11 @@ function getRoomCodeFromPath() {
 }
 
 export default function Lobby() {
+  const initialPathCode = getRoomCodeFromPath();
+  const [mode, setMode] = useState(() => (initialPathCode ? 'join' : 'create'));
   const [username, setUsername] = useState('');
-  const [joinCode, setJoinCode] = useState(() => getRoomCodeFromPath());
+  const [roomName, setRoomName] = useState('');
+  const [joinCode, setJoinCode] = useState(initialPathCode);
   const [savedPreview, setSavedPreview] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -56,9 +58,15 @@ export default function Lobby() {
     };
   }, []);
 
-  const handleCreateRoom = async () => {
+  const handleSwitchMode = (nextMode) => {
+    setMode(nextMode);
+    setError(null);
+  };
+
+  const handleCreateRoom = async (e) => {
+    e.preventDefault();
     if (!username.trim()) {
-      setError('Please enter a display name first.');
+      setError('Please enter your host display name first.');
       return;
     }
 
@@ -66,9 +74,11 @@ export default function Lobby() {
     setError(null);
 
     try {
+      const cleanedRoomName = roomName.trim().slice(0, 50);
       const response = await fetch(`${SERVER_URL}/api/rooms/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomName: cleanedRoomName }),
       });
 
       if (!response.ok) {
@@ -83,6 +93,7 @@ export default function Lobby() {
       socket.emit('join_room', {
         roomCode: data.roomCode,
         username: username.trim(),
+        roomName: cleanedRoomName,
       });
     } catch (err) {
       setError(err.message);
@@ -109,6 +120,7 @@ export default function Lobby() {
   const savedPlayerNames = savedPreview?.gameState?.savedPlayers
     ? Object.keys(savedPreview.gameState.savedPlayers)
     : [];
+  const previewRoomName = savedPreview?.roomName || savedPreview?.gameState?.roomName || '';
 
   return (
     <div className="min-h-screen bg-slate-100 flex items-center justify-center p-3 sm:p-4">
@@ -120,10 +132,39 @@ export default function Lobby() {
           </p>
         </div>
 
-        {savedPreview && (
+        {/* Mode Switcher */}
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
+          <button
+            type="button"
+            onClick={() => handleSwitchMode('create')}
+            className={`py-2 rounded-lg text-xs sm:text-sm font-semibold transition ${
+              mode === 'create'
+                ? 'bg-emerald-700 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+            }`}
+          >
+            Create Room
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchMode('join')}
+            className={`py-2 rounded-lg text-xs sm:text-sm font-semibold transition ${
+              mode === 'join'
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+            }`}
+          >
+            Join Room
+          </button>
+        </div>
+
+        {mode === 'join' && savedPreview && (
           <div className="p-3 sm:p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
             <div className="font-semibold text-emerald-800">
-              Saved Session Loaded: Room {savedPreview.roomCode}
+              Saved Session Loaded:{' '}
+              {previewRoomName
+                ? `${previewRoomName} (${savedPreview.roomCode})`
+                : `Room ${savedPreview.roomCode}`}
             </div>
             <div>
               Deck: {savedPreview.gameState?.deck?.length ?? 0} cards • Table:{' '}
@@ -143,61 +184,88 @@ export default function Lobby() {
           </div>
         )}
 
-        <div>
-          <label htmlFor="username" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
-            Display Name
-          </label>
-          <input
-            id="username"
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="Enter your name (e.g., host)"
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          />
-        </div>
+        {mode === 'join' ? (
+          <form onSubmit={handleJoinRoom} className="space-y-4">
+            <div>
+              <label htmlFor="joinUsername" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
+                Display Name
+              </label>
+              <input
+                id="joinUsername"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter your player name"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
 
-        <form onSubmit={handleJoinRoom} className="space-y-2">
-          <label htmlFor="roomCode" className="block text-xs sm:text-sm font-medium text-slate-700">
-            Join or Resume by Room Code
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="roomCode"
-              type="text"
-              value={joinCode}
-              onChange={(e) => {
-                const raw = e.target.value.trim();
-                const urlMatch = raw.match(/\/room\/([A-Za-z0-9]{4,10})/i);
-                setJoinCode((urlMatch ? urlMatch[1] : raw).toUpperCase().slice(0, 6));
-              }}
-              placeholder="e.g. 8306F3 or link"
-              className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-emerald-600"
-            />
+            <div>
+              <label htmlFor="roomCode" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
+                Room Code
+              </label>
+              <input
+                id="roomCode"
+                type="text"
+                value={joinCode}
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  const urlMatch = raw.match(/\/room\/([A-Za-z0-9]{4,10})/i);
+                  setJoinCode((urlMatch ? urlMatch[1] : raw).toUpperCase().slice(0, 6));
+                }}
+                placeholder="e.g. 8306F3 or link"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
+
             <button
               type="submit"
               disabled={loading}
-              className="shrink-0 px-3 sm:px-4 py-2 rounded-lg bg-slate-900 text-white text-xs sm:text-sm font-medium hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+              className="w-full py-2.5 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-50"
             >
-              {savedPreview ? 'Resume Room' : 'Join Room'}
+              {loading ? 'Joining Room...' : 'Join Room'}
             </button>
-          </div>
-        </form>
+          </form>
+        ) : (
+          <form onSubmit={handleCreateRoom} className="space-y-4">
+            <div>
+              <label htmlFor="hostUsername" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
+                Host Display Name
+              </label>
+              <input
+                id="hostUsername"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter your name (e.g., host)"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
 
-        <div className="relative flex py-0.5 sm:py-1 items-center">
-          <div className="flex-grow border-t border-slate-200" />
-          <span className="flex-shrink mx-3 text-xs uppercase text-slate-400">or</span>
-          <div className="flex-grow border-t border-slate-200" />
-        </div>
+            <div>
+              <label htmlFor="roomName" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
+                Room Name <span className="text-slate-400 font-normal">(optional)</span>
+              </label>
+              <input
+                id="roomName"
+                type="text"
+                value={roomName}
+                onChange={(e) => setRoomName(e.target.value)}
+                maxLength={50}
+                placeholder="e.g., Friday Night Euchre"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
 
-        <button
-          type="button"
-          onClick={handleCreateRoom}
-          disabled={loading}
-          className="w-full py-2.5 rounded-lg bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
-        >
-          {loading ? 'Creating Room...' : 'Create New Table'}
-        </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-2.5 rounded-lg bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
+            >
+              {loading ? 'Creating Room...' : 'Create New Table'}
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );

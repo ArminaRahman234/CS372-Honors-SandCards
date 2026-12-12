@@ -1,4 +1,3 @@
-// server/index.js
 import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
@@ -79,6 +78,11 @@ app.use(express.json());
 // In-memory storage for active room sessions
 const rooms = new Map();
 
+function sanitizeRoomName(rawName) {
+  if (typeof rawName !== 'string') return '';
+  return rawName.trim().slice(0, 50);
+}
+
 // Persist latest gameState snapshot to PostgreSQL via Prisma
 async function saveRoomState(roomCode, gameState) {
   try {
@@ -91,8 +95,6 @@ async function saveRoomState(roomCode, gameState) {
   }
 }
 
-
-
 // Broadcast gameState to each player in the room while keeping other players' hands private
 function broadcastGameState(roomCode, room) {
   const handCounts = {};
@@ -103,6 +105,7 @@ function broadcastGameState(roomCode, room) {
   room.players.forEach((player) => {
     const sanitizedState = {
       ...room.gameState,
+      roomName: room.name || room.gameState.roomName || '',
       hands: {
         [player.id]: room.gameState.hands[player.id] || [],
       },
@@ -141,8 +144,12 @@ app.post('/api/rooms/create', async (req, res) => {
     }
 
     const hostKey = crypto.randomBytes(32).toString('hex');
+    const requestedRoomName = sanitizeRoomName(req.body?.roomName);
 
-    const initialState = createInitialGameState();
+    const initialState = {
+      ...createInitialGameState(),
+      roomName: requestedRoomName,
+    };
 
     // 1. Save room session record in PostgreSQL via Prisma
     await prisma.room.create({
@@ -156,6 +163,7 @@ app.post('/api/rooms/create', async (req, res) => {
     // 2. Save in-memory active session for real-time socket tracking
     const newRoom = {
       code: roomCode,
+      name: requestedRoomName,
       hostKey: hostKey,
       hostId: null,
       dealerId: null,
@@ -169,6 +177,7 @@ app.post('/api/rooms/create', async (req, res) => {
     return res.status(201).json({
       success: true,
       roomCode: newRoom.code,
+      roomName: newRoom.name,
       hostKey: newRoom.hostKey,
     });
   } catch (error) {
@@ -190,13 +199,18 @@ app.get('/api/rooms/:roomId', async (req, res) => {
     // 1. Check active in-memory rooms first
     if (rooms.has(roomCode)) {
       const activeRoom = rooms.get(roomCode);
+      const roomName = activeRoom.name || activeRoom.gameState?.roomName || '';
       return res.json({
         success: true,
         roomCode: activeRoom.code,
+        roomName,
         players: activeRoom.players,
         hostId: activeRoom.hostId,
         dealerId: activeRoom.dealerId,
-        gameState: activeRoom.gameState,
+        gameState: {
+          ...activeRoom.gameState,
+          roomName,
+        },
       });
     }
 
@@ -209,15 +223,18 @@ app.get('/api/rooms/:roomId', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Room not found.' });
     }
 
+    const restoredRoomName = sanitizeRoomName(savedRoom.tableState?.roomName);
     const restoredState = {
       ...createInitialGameState(),
       ...(savedRoom.tableState || {}),
+      roomName: restoredRoomName,
       hands: {},
       scores: {},
     };
 
     const restoredRoom = {
       code: savedRoom.roomId,
+      name: restoredRoomName,
       hostKey: savedRoom.hostKey,
       hostId: null,
       dealerId: null,
@@ -231,6 +248,7 @@ app.get('/api/rooms/:roomId', async (req, res) => {
     return res.json({
       success: true,
       roomCode: restoredRoom.code,
+      roomName: restoredRoom.name,
       players: restoredRoom.players,
       hostId: restoredRoom.hostId,
       dealerId: restoredRoom.dealerId,
@@ -247,7 +265,7 @@ io.on('connection', (socket) => {
   console.log(`Client connected: ${socket.id}`);
 
   // Event: Player joins a room
-  socket.on('join_room', async ({ roomCode, username }) => {
+  socket.on('join_room', async ({ roomCode, username, roomName }) => {
     const normalizedCode = roomCode?.trim().toUpperCase();
     let room = rooms.get(normalizedCode);
 
@@ -258,8 +276,10 @@ io.on('connection', (socket) => {
           where: { roomId: normalizedCode },
         });
         if (savedRoom) {
+          const restoredRoomName = sanitizeRoomName(savedRoom.tableState?.roomName);
           room = {
             code: savedRoom.roomId,
+            name: restoredRoomName,
             hostKey: savedRoom.hostKey,
             hostId: null,
             dealerId: null,
@@ -268,6 +288,7 @@ io.on('connection', (socket) => {
             gameState: {
               ...createInitialGameState(),
               ...(savedRoom.tableState || {}),
+              roomName: restoredRoomName,
               hands: {},
               scores: {},
             },
@@ -282,6 +303,12 @@ io.on('connection', (socket) => {
     if (!room) {
       socket.emit('error_message', 'Room not found.');
       return;
+    }
+
+    const cleanedRoomName = sanitizeRoomName(roomName);
+    if (cleanedRoomName && !room.name) {
+      room.name = cleanedRoomName;
+      room.gameState.roomName = cleanedRoomName;
     }
 
     // Join the Socket.io room channel
@@ -318,6 +345,7 @@ io.on('connection', (socket) => {
     // Broadcast updated player list and game state to all clients in this room
     io.to(normalizedCode).emit('room_updated', {
       roomCode: room.code,
+      roomName: room.name || room.gameState.roomName || '',
       players: room.players,
       hostId: room.hostId,
       dealerId: room.dealerId,
@@ -340,6 +368,7 @@ io.on('connection', (socket) => {
     player.peerId = peerId;
     io.to(normalizedCode).emit('room_updated', {
       roomCode: room.code,
+      roomName: room.name || room.gameState.roomName || '',
       players: room.players,
       hostId: room.hostId,
       dealerId: room.dealerId,
@@ -358,6 +387,7 @@ io.on('connection', (socket) => {
     player.isMuted = Boolean(isMuted);
     io.to(normalizedCode).emit('room_updated', {
       roomCode: room.code,
+      roomName: room.name || room.gameState.roomName || '',
       players: room.players,
       hostId: room.hostId,
       dealerId: room.dealerId,
@@ -459,7 +489,10 @@ io.on('connection', (socket) => {
       return;
     }
 
-    const freshState = createInitialGameState();
+    const freshState = {
+      ...createInitialGameState(),
+      roomName: room.name || room.gameState.roomName || '',
+    };
     room.players.forEach((p) => {
       freshState.hands[p.id] = [];
       freshState.scores[p.id] = 0;
@@ -526,6 +559,7 @@ io.on('connection', (socket) => {
     room.dealerId = targetPlayerId;
     io.to(roomCode).emit('room_updated', {
       roomCode: room.code,
+      roomName: room.name || room.gameState.roomName || '',
       players: room.players,
       hostId: room.hostId,
       dealerId: room.dealerId,
@@ -578,6 +612,7 @@ io.on('connection', (socket) => {
     // 5. Broadcast updated seats and game state to remaining players
     io.to(roomCode).emit('room_updated', {
       roomCode: room.code,
+      roomName: room.name || room.gameState.roomName || '',
       players: room.players,
       hostId: room.hostId,
       dealerId: room.dealerId,
@@ -647,6 +682,7 @@ io.on('connection', (socket) => {
 
       io.to(normalizedCode).emit('room_updated', {
         roomCode: room.code,
+        roomName: room.name || room.gameState.roomName || '',
         players: room.players,
         hostId: room.hostId,
         dealerId: room.dealerId,
@@ -665,39 +701,40 @@ io.on('connection', (socket) => {
     // Remove player from active rooms
     rooms.forEach((room, roomCode) => {
       const index = room.players.findIndex((p) => p.id === socket.id);
-    if (index !== -1) {
-      const departingPlayer = room.players[index];
+      if (index !== -1) {
+        const departingPlayer = room.players[index];
 
-      if (!room.gameState.savedPlayers) {
-        room.gameState.savedPlayers = {};
+        if (!room.gameState.savedPlayers) {
+          room.gameState.savedPlayers = {};
+        }
+
+        room.gameState.savedPlayers[departingPlayer.username] = {
+          hand: room.gameState.hands[socket.id] || [],
+          score: room.gameState.scores[socket.id] ?? 0,
+        };
+
+        room.players.splice(index, 1);
+        delete room.gameState.hands[socket.id];
+        delete room.gameState.scores[socket.id];
+
+        if (room.hostId === socket.id) {
+          room.hostId = null;
+        }
+        if (room.dealerId === socket.id) {
+          room.dealerId = null;
+        }
+
+        io.to(roomCode).emit('room_updated', {
+          roomCode: room.code,
+          roomName: room.name || room.gameState.roomName || '',
+          players: room.players,
+          hostId: room.hostId,
+          dealerId: room.dealerId,
+        });
+
+        broadcastGameState(roomCode, room);
+        saveRoomState(roomCode, room.gameState);
       }
-
-      room.gameState.savedPlayers[departingPlayer.username] = {
-        hand: room.gameState.hands[socket.id] || [],
-        score: room.gameState.scores[socket.id] ?? 0,
-      };
-
-      room.players.splice(index, 1);
-      delete room.gameState.hands[socket.id];
-      delete room.gameState.scores[socket.id];
-
-      if (room.hostId === socket.id) {
-        room.hostId = null;
-      }
-      if (room.dealerId === socket.id) {
-        room.dealerId = null;
-      }
-
-      io.to(roomCode).emit('room_updated', {
-        roomCode: room.code,
-        players: room.players,
-        hostId: room.hostId,
-        dealerId: room.dealerId,
-      });
-      
-      broadcastGameState(roomCode, room);
-      saveRoomState(roomCode, room.gameState);
-    }
     });
   });
 });

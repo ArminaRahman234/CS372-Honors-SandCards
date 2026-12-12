@@ -38,6 +38,21 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!roomData?.roomCode) {
+      document.title = 'SandCards';
+      return;
+    }
+    const roomTitle = roomData.roomName || roomData.gameState?.roomName;
+    document.title = roomTitle
+      ? `${roomTitle} (${roomData.roomCode}) — SandCards`
+      : `Room ${roomData.roomCode} — SandCards`;
+
+    return () => {
+      document.title = 'SandCards';
+    };
+  }, [roomData?.roomCode, roomData?.roomName, roomData?.gameState?.roomName]);
+
   const handleLeaveRoom = () => {
     if (roomData?.roomCode) {
       socket.emit('leave_room', { roomCode: roomData.roomCode });
