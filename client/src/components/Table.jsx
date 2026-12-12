@@ -11,9 +11,13 @@ export default function Table({
   handRef,
   onHandHoverChange,
   onMoveCard,
+  onMoveCardGroup,
+  onAlignCards,
   onFlipCard,
+  onFlipCards,
   onSetCardFace,
   onPickupCard,
+  onPickupCards,
   onDrawCard,
 }) {
   const internalTableRef = useRef(null);
@@ -23,16 +27,15 @@ export default function Table({
   const rafRef = useRef(null);
   const lastHandledLogIdRef = useRef(actionLog[actionLog.length - 1]?.id || null);
 
-  // Local optimistic position while dragging so movement feels instant at 60fps
-  const [draggingCard, setDraggingCard] = useState(null);
-  const [selectedCardId, setSelectedCardId] = useState(null);
+  const [draggingPositions, setDraggingPositions] = useState(null);
+  const [selectedCardIds, setSelectedCardIds] = useState([]);
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const [isShuffling, setIsShuffling] = useState(false);
 
   useEffect(() => {
-    if (selectedCardId && !tableCards.some((c) => c.id === selectedCardId)) {
-      setSelectedCardId(null);
-    }
-  }, [tableCards, selectedCardId]);
+    const validIds = new Set(tableCards.map((c) => c.id));
+    setSelectedCardIds((prev) => prev.filter((id) => validIds.has(id)));
+  }, [tableCards]);
 
   useEffect(() => {
     const latestEntry = actionLog[actionLog.length - 1];
@@ -47,7 +50,9 @@ export default function Table({
     }
   }, [actionLog]);
 
-  const selectedCard = tableCards.find((c) => c.id === selectedCardId) || null;
+  const selectedCards = tableCards.filter((c) => selectedCardIds.includes(c.id));
+  const primarySelectedCard =
+    selectedCards.length === 1 ? selectedCards[0] : null;
 
   const applyFaceState = (card, targetFaceUp) => {
     if (!card) return;
@@ -58,19 +63,65 @@ export default function Table({
     }
   };
 
+  const handleGrabNearbyPile = () => {
+    if (selectedCardIds.length === 0) return;
+
+    const pileSet = new Set(selectedCardIds);
+    let added = true;
+
+    while (added) {
+      added = false;
+      const pileCards = tableCards.filter((c) => pileSet.has(c.id));
+      for (const candidate of tableCards) {
+        if (pileSet.has(candidate.id)) continue;
+        const overlapsPile = pileCards.some(
+          (pc) =>
+            Math.abs((pc.x || 0) - (candidate.x || 0)) <= 76 &&
+            Math.abs((pc.y || 0) - (candidate.y || 0)) <= 104
+        );
+        if (overlapsPile) {
+          pileSet.add(candidate.id);
+          added = true;
+        }
+      }
+    }
+
+    setSelectedCardIds(Array.from(pileSet));
+  };
+
+  const clampToTable = (x, y) => {
+    if (!tableRef.current) return { x, y };
+    const maxX = Math.max(0, Math.floor(tableRef.current.clientWidth / 2 - 32));
+    const maxY = Math.max(0, Math.floor(tableRef.current.clientHeight / 2 - 44));
+    return {
+      x: Math.max(-maxX, Math.min(maxX, x)),
+      y: Math.max(-maxY, Math.min(maxY, y)),
+    };
+  };
+
   const handlePointerDown = (e, card) => {
-    // Only respond to primary mouse button / touch
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
 
+    const isPartOfMultiSelection =
+      selectedCardIds.length > 1 && selectedCardIds.includes(card.id);
+
+    const groupCards = isPartOfMultiSelection
+      ? tableCards.filter((c) => selectedCardIds.includes(c.id))
+      : [card];
+
+    const origins = {};
+    groupCards.forEach((c) => {
+      origins[c.id] = { x: c.x || 0, y: c.y || 0 };
+    });
+
     dragStateRef.current = {
-      cardId: card.id,
+      anchorCardId: card.id,
       pointerId: e.pointerId,
       startPointerX: e.clientX,
       startPointerY: e.clientY,
-      origX: card.x || 0,
-      origY: card.y || 0,
+      origins,
       hasDragged: false,
     };
   };
@@ -82,14 +133,11 @@ export default function Table({
     const dx = e.clientX - drag.startPointerX;
     const dy = e.clientY - drag.startPointerY;
 
-    if (!drag.hasDragged && Math.hypot(dx, dy) > 5) {
+    if (!drag.hasDragged && Math.hypot(dx, dy) > 8) {
       drag.hasDragged = true;
     }
 
     if (drag.hasDragged) {
-      let nextX = Math.round(drag.origX + dx);
-      let nextY = Math.round(drag.origY + dy);
-
       const handRect = handRef?.current?.getBoundingClientRect();
       const isOverHand =
         handRect &&
@@ -100,20 +148,32 @@ export default function Table({
 
       onHandHoverChange?.(Boolean(isOverHand));
 
-      if (!isOverHand && tableRef.current) {
-        // Card is w-20 (80px wide, ~112px tall); keep full card inside inner felt
-        const maxX = Math.max(0, Math.floor(tableRef.current.clientWidth / 2 - 32));
-        const maxY = Math.max(0, Math.floor(tableRef.current.clientHeight / 2 - 44));
-        nextX = Math.max(-maxX, Math.min(maxX, nextX));
-        nextY = Math.max(-maxY, Math.min(maxY, nextY));
-      }
+      const nextPositions = {};
+      Object.entries(drag.origins).forEach(([id, orig]) => {
+        let nextX = Math.round(orig.x + dx);
+        let nextY = Math.round(orig.y + dy);
+        if (!isOverHand) {
+          const clamped = clampToTable(nextX, nextY);
+          nextX = clamped.x;
+          nextY = clamped.y;
+        }
+        nextPositions[id] = { x: nextX, y: nextY };
+      });
 
-      setDraggingCard({ id: drag.cardId, x: nextX, y: nextY });
+      setDraggingPositions(nextPositions);
 
-      // Throttle Socket.io move_card emissions to animation frames (skip if hovering hand dropzone)
       if (!isOverHand && !rafRef.current) {
         rafRef.current = requestAnimationFrame(() => {
-          onMoveCard(drag.cardId, nextX, nextY, false);
+          const entries = Object.entries(nextPositions);
+          if (entries.length === 1) {
+            const [id, pos] = entries[0];
+            onMoveCard?.(id, pos.x, pos.y, false);
+          } else if (entries.length > 1) {
+            onMoveCardGroup?.(
+              entries.map(([cardId, pos]) => ({ cardId, x: pos.x, y: pos.y })),
+              false
+            );
+          }
           rafRef.current = null;
         });
       }
@@ -129,6 +189,7 @@ export default function Table({
     }
 
     const wasDragged = drag.hasDragged;
+    const idsInGroup = Object.keys(drag.origins);
     dragStateRef.current = null;
 
     if (rafRef.current) {
@@ -148,57 +209,96 @@ export default function Table({
         e.clientY <= handRect.bottom;
 
       if (droppedOnHand) {
-        onPickupCard(card.id);
-        setDraggingCard(null);
+        if (idsInGroup.length > 1 && onPickupCards) {
+          onPickupCards(idsInGroup);
+        } else {
+          onPickupCard?.(card.id);
+        }
+        setSelectedCardIds([]);
+        setDraggingPositions(null);
         return;
       }
 
-      let finalX = Math.round(drag.origX + (e.clientX - drag.startPointerX));
-      let finalY = Math.round(drag.origY + (e.clientY - drag.startPointerY));
+      const dx = e.clientX - drag.startPointerX;
+      const dy = e.clientY - drag.startPointerY;
+      const finalMoves = Object.entries(drag.origins).map(([cardId, orig]) => {
+        const clamped = clampToTable(Math.round(orig.x + dx), Math.round(orig.y + dy));
+        return { cardId, x: clamped.x, y: clamped.y };
+      });
 
-      if (tableRef.current) {
-        const maxX = Math.max(0, Math.floor(tableRef.current.clientWidth / 2 - 32));
-        const maxY = Math.max(0, Math.floor(tableRef.current.clientHeight / 2 - 44));
-        finalX = Math.max(-maxX, Math.min(maxX, finalX));
-        finalY = Math.max(-maxY, Math.min(maxY, finalY));
+      if (finalMoves.length === 1) {
+        onMoveCard?.(finalMoves[0].cardId, finalMoves[0].x, finalMoves[0].y, true);
+        if (!isMultiSelectMode) {
+          setSelectedCardIds([finalMoves[0].cardId]);
+        }
+      } else if (finalMoves.length > 1) {
+        onMoveCardGroup?.(finalMoves, true);
       }
 
-      onMoveCard(card.id, finalX, finalY, true);
-      setSelectedCardId(card.id);
-      setDraggingCard(null);
+      setDraggingPositions(null);
       return;
     }
 
-    setDraggingCard(null);
-    setSelectedCardId(card.id);
+    setDraggingPositions(null);
 
-    // Distinguish single-click (flip) from double-click (pick up)
-    if (clickTimerRef.current) {
-      clearTimeout(clickTimerRef.current);
+    // 2 taps/clicks -> pick up card (in both modes); 1 tap/click -> select (Multi-Select On) or flip (Multi-Select Off)
+    if (clickTimerRef.current && clickTimerRef.current.cardId === card.id) {
+      clearTimeout(clickTimerRef.current.timer);
       clickTimerRef.current = null;
-      onPickupCard(card.id);
+      setSelectedCardIds((prev) => prev.filter((id) => id !== card.id));
+      onPickupCard?.(card.id);
     } else {
-      clickTimerRef.current = setTimeout(() => {
-        onFlipCard(card.id);
+      if (clickTimerRef.current) {
+        clearTimeout(clickTimerRef.current.timer);
+      }
+      const timer = setTimeout(() => {
+        if (isMultiSelectMode) {
+          setSelectedCardIds((prev) =>
+            prev.includes(card.id) ? prev.filter((id) => id !== card.id) : [...prev, card.id]
+          );
+        } else {
+          setSelectedCardIds([card.id]);
+          onFlipCard?.(card.id);
+        }
         clickTimerRef.current = null;
       }, 220);
+      clickTimerRef.current = { cardId: card.id, timer };
     }
   };
 
   return (
     <div
       ref={tableRef}
-      onClick={() => setSelectedCardId(null)}
+      onClick={() => {
+        if (!isMultiSelectMode) {
+          setSelectedCardIds([]);
+        }
+      }}
       className={`relative w-full h-[320px] sm:h-[420px] lg:h-[500px] rounded-3xl bg-emerald-800 border-8 border-amber-900 shadow-inner select-none ${
-        draggingCard ? 'overflow-visible z-40' : 'overflow-hidden'
+        draggingPositions ? 'overflow-visible z-40' : 'overflow-hidden'
       }`}
     >
-      {/* Subtle table instructions */}
-      <div className="absolute top-2.5 left-3 right-3 sm:top-3 sm:left-4 text-[11px] sm:text-xs text-emerald-100/80 pointer-events-none">
-        <span className="sm:hidden">Tap deck to draw • Drag to move • Tap to flip • Double-tap to pick up</span>
-        <span className="hidden sm:inline">
-          Click deck to draw • Drag cards to move • Click card to flip • Double-click card to pick up
-        </span>
+      {/* Dynamic mode-aware table instructions */}
+      <div className="absolute top-2.5 left-3 right-3 sm:top-3 sm:left-4 text-[11px] sm:text-xs text-emerald-100/90 pointer-events-none">
+        {isMultiSelectMode ? (
+          <>
+            <span className="sm:hidden">
+              Multi-Select: 1 tap select • 2 taps pick up • Grab Pile for nearby • Drag selected group
+            </span>
+            <span className="hidden sm:inline">
+              Multi-Select On: 1 tap/click to select • 2 taps/clicks to pick up • Grab Pile for nearby cards • Drag selected to move group
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="sm:hidden">
+              Tap deck to draw • Drag to move • 1 tap to flip • 2 taps to pick up
+            </span>
+            <span className="hidden sm:inline">
+              Click deck to draw • Drag to move • 1 click to flip • 2 clicks to pick up • Use Multi-Select for groups
+            </span>
+          </>
+        )}
       </div>
 
       {/* Center Deck Pile */}
@@ -244,39 +344,120 @@ export default function Table({
         </span>
       </div>
 
-      {/* Room play orientation & selected card face toggle */}
-      <div className="absolute top-8 sm:top-3 right-3 z-30 flex flex-wrap items-center justify-end gap-1.5">
+      {/* Play mode badge, Multi-Select toggle, and card/pile actions */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        className="absolute top-10 sm:top-9 right-3 left-3 z-30 flex flex-wrap items-center justify-end gap-1.5"
+      >
         <span className="px-2 py-0.5 rounded-lg bg-emerald-950/75 border border-emerald-500/30 text-emerald-100/90 text-[11px] font-medium">
           Play mode: {defaultPlayFaceUp ? 'Face Up' : 'Face Down'}
         </span>
 
-        {selectedCard && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-950/90 border border-emerald-400/50 text-emerald-50 text-[11px] shadow"
-          >
+        <button
+          type="button"
+          onClick={() =>
+            setIsMultiSelectMode((prev) => {
+              const next = !prev;
+              if (!next) {
+                setSelectedCardIds([]);
+              }
+              return next;
+            })
+          }
+          className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+            isMultiSelectMode
+              ? 'bg-amber-400 text-slate-950 border-amber-300'
+              : 'bg-emerald-950/80 text-emerald-100 border-emerald-500/30 hover:bg-emerald-900'
+          }`}
+        >
+          {isMultiSelectMode ? 'Multi-Select: On' : 'Multi-Select: Off'}
+        </button>
+
+        {isMultiSelectMode && selectedCardIds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-950/90 border border-emerald-400/50 text-emerald-50 text-[11px] shadow">
+            <span className="px-1 font-semibold text-amber-300">
+              {selectedCardIds.length} selected
+            </span>
+
             <button
               type="button"
-              onClick={() => applyFaceState(selectedCard, true)}
-              className={`px-1.5 py-0.5 rounded font-medium ${
-                selectedCard.faceUp
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'bg-emerald-800/80 text-emerald-100 hover:bg-emerald-700'
-              }`}
+              onClick={handleGrabNearbyPile}
+              className="px-1.5 py-0.5 rounded bg-emerald-800/80 text-emerald-100 hover:bg-emerald-700 font-medium"
             >
-              Face Up
+              Grab Pile
             </button>
+
+            {selectedCardIds.length >= 2 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onAlignCards?.(selectedCardIds, 'stack')}
+                  className="px-1.5 py-0.5 rounded bg-indigo-500 text-white hover:bg-indigo-600 font-medium"
+                >
+                  Stack Neat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAlignCards?.(selectedCardIds, 'fan')}
+                  className="px-1.5 py-0.5 rounded bg-sky-500 text-slate-950 hover:bg-sky-400 font-medium"
+                >
+                  Fan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFlipCards?.(selectedCardIds)}
+                  className="px-1.5 py-0.5 rounded bg-emerald-700 text-white hover:bg-emerald-600 font-medium"
+                >
+                  Flip All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onPickupCards?.(selectedCardIds);
+                    setSelectedCardIds([]);
+                  }}
+                  className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 hover:bg-amber-300 font-medium"
+                >
+                  Pick Up
+                </button>
+              </>
+            ) : (
+              primarySelectedCard && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => applyFaceState(primarySelectedCard, true)}
+                    className={`px-1.5 py-0.5 rounded font-medium ${
+                      primarySelectedCard.faceUp
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'bg-emerald-800/80 text-emerald-100 hover:bg-emerald-700'
+                    }`}
+                  >
+                    Face Up
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyFaceState(primarySelectedCard, false)}
+                    className={`px-1.5 py-0.5 rounded font-medium ${
+                      !primarySelectedCard.faceUp
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-emerald-800/80 text-emerald-100 hover:bg-emerald-700'
+                    }`}
+                  >
+                    Face Down
+                  </button>
+                </>
+              )
+            )}
+
             <button
               type="button"
-              onClick={() => applyFaceState(selectedCard, false)}
-              className={`px-1.5 py-0.5 rounded font-medium ${
-                !selectedCard.faceUp
-                  ? 'bg-amber-400 text-slate-950'
-                  : 'bg-emerald-800/80 text-emerald-100 hover:bg-emerald-700'
-              }`}
+              onClick={() => setSelectedCardIds([])}
+              className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 hover:bg-slate-700 font-medium"
+              aria-label="Clear selection"
             >
-              Face Down
+              Clear
             </button>
           </div>
         )}
@@ -286,10 +467,11 @@ export default function Table({
       {[...tableCards]
         .sort((a, b) => (a.zIndex || 1) - (b.zIndex || 1))
         .map((card) => {
-          const isBeingDragged = draggingCard?.id === card.id;
-          const isSelected = selectedCardId === card.id;
-          const posX = isBeingDragged ? draggingCard.x : card.x || 0;
-          const posY = isBeingDragged ? draggingCard.y : card.y || 0;
+          const dragPos = draggingPositions?.[card.id];
+          const isBeingDragged = Boolean(dragPos);
+          const isSelected = selectedCardIds.includes(card.id);
+          const posX = isBeingDragged ? dragPos.x : card.x || 0;
+          const posY = isBeingDragged ? dragPos.y : card.y || 0;
 
           return (
             <div

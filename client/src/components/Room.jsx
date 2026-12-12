@@ -504,6 +504,22 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
     });
   };
 
+  const handleMoveCardGroup = (moves, isFinal = false) => {
+    socket.emit('move_card_group', { roomCode, moves, isFinal });
+  };
+
+  const handleAlignCards = (cardIds, mode = 'stack') => {
+    socket.emit('align_cards', { roomCode, cardIds, mode });
+  };
+
+  const handleFlipCards = (cardIds) => {
+    socket.emit('flip_cards', { roomCode, cardIds });
+  };
+
+  const handlePickupCards = (cardIds) => {
+    socket.emit('pickup_cards', { roomCode, cardIds });
+  };
+
   return (
     <div className="room-session max-w-6xl mx-auto px-3 py-4 pb-52 sm:p-5 sm:pb-56 space-y-4 sm:space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -729,9 +745,13 @@ export default function Room({ roomData, mySocketId, onLeaveRoom }) {
             handRef={handRef}
             onHandHoverChange={setIsHandDropTarget}
             onMoveCard={handleMoveCard}
+            onMoveCardGroup={handleMoveCardGroup}
+            onAlignCards={handleAlignCards}
             onFlipCard={handleFlipCard}
+            onFlipCards={handleFlipCards}
             onSetCardFace={handleSetCardFace}
             onPickupCard={handlePickupCard}
+            onPickupCards={handlePickupCards}
             onDrawCard={handleDrawCard}
           />
 

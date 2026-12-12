@@ -523,6 +523,135 @@ io.on('connection', (socket) => {
     saveRoomState(roomCode, room.gameState);
   });
 
+  // Event: Move multiple table cards together (group drag)
+  socket.on('move_card_group', ({ roomCode, moves, isFinal = false }) => {
+    const room = rooms.get(roomCode);
+    if (!room || !Array.isArray(moves) || moves.length === 0) return;
+
+    const moveMap = new Map(moves.map((m) => [m.cardId, m]));
+    let maxZ = (room.gameState.tableCards || []).reduce(
+      (max, c) => Math.max(max, c.zIndex || 1),
+      1
+    );
+
+    // Preserve relative z-order among moved cards while bringing the group to the top
+    const movedCards = (room.gameState.tableCards || [])
+      .filter((c) => moveMap.has(c.id))
+      .sort((a, b) => (a.zIndex || 1) - (b.zIndex || 1));
+
+    movedCards.forEach((card) => {
+      const target = moveMap.get(card.id);
+      if (typeof target.x === 'number') card.x = target.x;
+      if (typeof target.y === 'number') card.y = target.y;
+      if (isFinal) {
+        maxZ += 1;
+        card.zIndex = maxZ;
+      }
+    });
+
+    broadcastGameState(roomCode, room);
+    if (isFinal) {
+      saveRoomState(roomCode, room.gameState);
+    }
+  });
+
+  // Event: Align selected table cards into a neat stack or a spread fan
+  socket.on('align_cards', ({ roomCode, cardIds, mode = 'stack' }) => {
+    const room = rooms.get(roomCode);
+    if (!room || !Array.isArray(cardIds) || cardIds.length < 2) return;
+
+    const idSet = new Set(cardIds);
+    const targets = (room.gameState.tableCards || [])
+      .filter((c) => idSet.has(c.id))
+      .sort((a, b) => (a.zIndex || 1) - (b.zIndex || 1));
+
+    if (targets.length < 2) return;
+
+    const anchor = targets[0];
+    const baseX = anchor.x || 0;
+    const baseY = anchor.y || 0;
+    let maxZ = (room.gameState.tableCards || []).reduce(
+      (max, c) => Math.max(max, c.zIndex || 1),
+      1
+    );
+
+    if (mode === 'fan') {
+      const stepX = 28;
+      const startX = baseX - Math.floor(((targets.length - 1) * stepX) / 2);
+      targets.forEach((card, idx) => {
+        card.x = startX + idx * stepX;
+        card.y = baseY;
+        maxZ += 1;
+        card.zIndex = maxZ;
+      });
+    } else {
+      // Neat stack with subtle 2px offset so individual cards remain slightly visible
+      targets.forEach((card, idx) => {
+        card.x = baseX + idx * 2;
+        card.y = baseY - idx * 2;
+        maxZ += 1;
+        card.zIndex = maxZ;
+      });
+    }
+
+    const actor = room.players.find((p) => p.id === socket.id)?.username || 'Someone';
+    logAction(
+      room,
+      `${actor} ${mode === 'fan' ? 'fanned out' : 'neatly stacked'} ${targets.length} cards.`
+    );
+    broadcastGameState(roomCode, room);
+    saveRoomState(roomCode, room.gameState);
+  });
+
+  // Event: Flip multiple selected table cards at once
+  socket.on('flip_cards', ({ roomCode, cardIds }) => {
+    const room = rooms.get(roomCode);
+    if (!room || !Array.isArray(cardIds) || cardIds.length === 0) return;
+
+    const idSet = new Set(cardIds);
+    (room.gameState.tableCards || []).forEach((card) => {
+      if (idSet.has(card.id)) {
+        card.faceUp = !card.faceUp;
+      }
+    });
+
+    const actor = room.players.find((p) => p.id === socket.id)?.username || 'Someone';
+    logAction(room, `${actor} flipped ${idSet.size} table cards.`);
+    broadcastGameState(roomCode, room);
+    saveRoomState(roomCode, room.gameState);
+  });
+
+  // Event: Pick up multiple selected table cards into the player's hand
+  socket.on('pickup_cards', ({ roomCode, cardIds }) => {
+    const room = rooms.get(roomCode);
+    if (!room || !Array.isArray(cardIds) || cardIds.length === 0) return;
+
+    const idSet = new Set(cardIds);
+    const remaining = [];
+    const picked = [];
+
+    (room.gameState.tableCards || []).forEach((card) => {
+      if (idSet.has(card.id)) {
+        picked.push({ ...card, faceUp: false });
+      } else {
+        remaining.push(card);
+      }
+    });
+
+    if (picked.length === 0) return;
+
+    room.gameState.tableCards = remaining;
+    if (!room.gameState.hands[socket.id]) {
+      room.gameState.hands[socket.id] = [];
+    }
+    room.gameState.hands[socket.id].push(...picked);
+
+    const actor = room.players.find((p) => p.id === socket.id)?.username || 'Someone';
+    logAction(room, `${actor} picked up ${picked.length} cards from the table.`);
+    broadcastGameState(roomCode, room);
+    saveRoomState(roomCode, room.gameState);
+  });
+
   // Event: Reset entire table back to a fresh 52-card shuffled deck (Dealer only)
   socket.on('reset_game', ({ roomCode }) => {
     const room = rooms.get(roomCode);
