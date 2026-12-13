@@ -29,8 +29,9 @@ export default function Room({
   onLogout,
   onLeaveRoom,
 }) {
-  const currentId = mySocketId || socket.id;
-
+  
+  const currentId = mySocketId || socket?.id || '';
+  
   const tableRef = useRef(null);
   const handRef = useRef(null);
 
@@ -474,7 +475,7 @@ export default function Room({
   }, [roomCode]);
 
   const hostKey = localStorage.getItem(`hostKey_${roomCode}`);
-  const isHost = Boolean(hostKey);
+  const isHost = Boolean(hostKey) && roomData.hostId === currentId;
   const myHand = gameState?.hands?.[currentId] || [];
   const hasHand = myHand.length > 0;
   const deckCount = gameState?.deck?.length ?? 0;

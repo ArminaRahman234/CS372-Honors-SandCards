@@ -15,6 +15,14 @@ const { mockSocket, mockPeerInstance } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock('../../src/components/Lobby', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    socket: mockSocket,
+  };
+});
+
 vi.mock('socket.io-client', () => ({
   io: vi.fn(() => mockSocket),
 }));
@@ -186,7 +194,7 @@ describe('Room', () => {
     });
   });
 
-    it('opens and closes the QR Code share modal with the room invite link', () => {
+  it('opens and closes the QR Code share modal with the room invite link', () => {
     const { getByRole, getByText, queryByText } = render(
       <Room roomData={baseRoomData} mySocketId="p1" onLeaveRoom={vi.fn()} />
     );

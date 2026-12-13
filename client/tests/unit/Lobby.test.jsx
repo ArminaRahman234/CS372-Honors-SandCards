@@ -82,10 +82,16 @@ describe('Lobby', () => {
       username: 'Armina',
       roomName: '',
       userId: null,
+      hostKey: 'secret-host-key',
     });
   });
 
-  it('extracts and normalizes room codes from pasted room URLs when joining', () => {
+  it('extracts and normalizes room codes from pasted room URLs when joining', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ success: false }),
+    });
+
     const { container, getByLabelText, getByRole } = renderLobby();
 
     fireEvent.click(getByRole('button', { name: 'Join Room' }));
@@ -98,12 +104,17 @@ describe('Lobby', () => {
 
     expect(getByLabelText(/room code/i).value).toBe('XY98Z7');
 
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(`${SERVER_URL}/api/rooms/XY98Z7`);
+    });
+
     fireEvent.click(container.querySelector('form button[type="submit"]'));
 
     expect(mockSocket.emit).toHaveBeenCalledWith('join_room', {
       roomCode: 'XY98Z7',
       username: 'Player1',
       userId: null,
+      hostKey: null,
     });
   });
 
@@ -118,7 +129,7 @@ describe('Lobby', () => {
         gameState: {
           deck: new Array(34).fill({}),
           tableCards: new Array(5).fill({}),
-          savedPlayers: { Alice: {}, Bob: {} },
+          savedPlayers: { 'guest:Alice': {}, 'guest:Bob': {} },
         },
       }),
     });
@@ -126,10 +137,14 @@ describe('Lobby', () => {
     const { container, getByText } = renderLobby();
 
     await waitFor(() => {
-      expect(getByText(/Saved Session Loaded: Room 8306F3/i)).toBeInTheDocument();
+      expect(getByText('Room 8306F3')).toBeInTheDocument();
+      expect(getByText('8306F3')).toBeInTheDocument();
     });
 
-    expect(getByText(/Deck: 34 cards • Table: 5 cards/i)).toBeInTheDocument();
+    expect(getByText(/Deck:/i)).toBeInTheDocument();
+    expect(getByText('34')).toBeInTheDocument();
+    expect(getByText(/Table:/i)).toBeInTheDocument();
+    expect(getByText('5')).toBeInTheDocument();
     expect(getByText(/Alice, Bob/)).toBeInTheDocument();
     expect(container.querySelector('form button[type="submit"]')).toBeInTheDocument();
 
@@ -199,6 +214,7 @@ describe('Lobby', () => {
       roomCode: 'EUCH01',
       username: 'Armina Rahman',
       userId: 'u-1',
+      hostKey: null,
     });
   });
 });

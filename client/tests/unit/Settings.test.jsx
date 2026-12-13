@@ -11,6 +11,14 @@ const { mockSocket, mockGoogleLogout } = vi.hoisted(() => ({
   mockGoogleLogout: vi.fn(),
 }));
 
+vi.mock('../../src/components/Lobby', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    socket: mockSocket,
+  };
+});
+
 vi.mock('socket.io-client', () => ({
   io: vi.fn(() => mockSocket),
 }));
