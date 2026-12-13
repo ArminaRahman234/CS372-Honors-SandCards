@@ -710,7 +710,7 @@ export default function Room({
                                 onClick={() => handleKickPlayer(p.id)}
                                 className="px-1.5 py-0.5 text-[10px] rounded bg-red-600 text-white font-medium hover:bg-red-700"
                               >
-                                Confirm
+                                Confirm Kick
                               </button>
                               <button
                                 onClick={() => setConfirmKickId(null)}
@@ -850,7 +850,7 @@ export default function Room({
                       : 'bg-red-600 text-white hover:bg-red-700'
                   }`}
                 >
-                  {isMicOn ? 'Mic: On' : 'Mic: Off'}
+                  {isMicOn ? 'Mic: On' : 'Mic: Muted'}
                 </button>
                 <button
                   type="button"
@@ -861,7 +861,7 @@ export default function Room({
                       : 'bg-emerald-600 text-white hover:bg-emerald-700'
                   }`}
                 >
-                  {isDeafened ? 'Spkr: Off' : 'Spkr: On'}
+                  {isDeafened ? 'Speaker: Off' : 'Speaker: On'}
                 </button>
               </div>
             </div>
@@ -889,14 +889,14 @@ export default function Room({
                       onClick={handleShuffle}
                       className="flex-1 py-1.5 px-2 rounded bg-slate-800 text-white text-[11px] font-semibold hover:bg-slate-700 border border-slate-600 truncate"
                     >
-                      Shuffle
+                      Shuffle Deck
                     </button>
                     <button
                       type="button"
                       onClick={handleReset}
                       className="flex-1 py-1.5 px-2 rounded bg-red-600 text-white text-[11px] font-semibold hover:bg-red-700 truncate"
                     >
-                      Reset
+                      Reset Table
                     </button>
                   </div>
 
