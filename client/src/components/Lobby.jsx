@@ -68,7 +68,9 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
 
     setHomesLoading(true);
     try {
-      const response = await fetch(`${SERVER_URL}/api/users/${encodeURIComponent(targetUserId)}/home`);
+      const response = await fetch(
+        `${SERVER_URL}/api/users/${encodeURIComponent(targetUserId)}/home`
+      );
       const data = await response.json();
       if (!response.ok || !data.success) {
         throw new Error(data.message || 'Failed to load your saved games.');
@@ -155,13 +157,23 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
     };
   }, [clearLoadingGuard]);
 
-  // If user navigated directly to /room/:roomId, query backend/PostgreSQL to restore & preview state
+  // Fetch room name and saved session preview when joining via /room/:roomId or entering a 6-character code
   useEffect(() => {
-    const pathCode = getRoomCodeFromPath();
-    if (!pathCode) return;
+    if (mode !== 'join') {
+      setSavedPreview(null);
+      return;
+    }
+
+    const normalizedCode = joinCode.trim().toUpperCase();
+    if (normalizedCode.length !== 6) {
+      setSavedPreview(null);
+      return;
+    }
 
     let cancelled = false;
-    fetch(`${SERVER_URL}/api/rooms/${pathCode}`)
+    const isDirectRoomUrl = getRoomCodeFromPath() === normalizedCode;
+
+    fetch(`${SERVER_URL}/api/rooms/${encodeURIComponent(normalizedCode)}`)
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok || !data.success) {
@@ -169,18 +181,22 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
         }
         if (!cancelled) {
           setSavedPreview(data);
+          setError(null);
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err.message);
+          setSavedPreview(null);
+          if (isDirectRoomUrl) {
+            setError(err.message);
+          }
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [mode, joinCode]);
 
   const handleSwitchMode = (nextMode) => {
     setMode(nextMode);
@@ -222,6 +238,7 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
         username: username.trim(),
         roomName: cleanedRoomName,
         userId: user?.id || null,
+        hostKey: data.hostKey || null,
       });
     } catch (err) {
       clearLoadingGuard();
@@ -240,10 +257,12 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
     setError(null);
     startLoadingWithGuard();
 
+    const normalizedJoinCode = joinCode.trim().toUpperCase();
     socket.emit('join_room', {
-      roomCode: joinCode.trim().toUpperCase(),
+      roomCode: normalizedJoinCode,
       username: username.trim(),
       userId: user?.id || null,
+      hostKey: localStorage.getItem(`hostKey_${normalizedJoinCode}`) || null,
     });
   };
 
@@ -255,15 +274,19 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
     setError(null);
     startLoadingWithGuard();
 
+    const normalizedResumeCode = game.roomId.toUpperCase();
     socket.emit('join_room', {
-      roomCode: game.roomId.toUpperCase(),
+      roomCode: normalizedResumeCode,
       username: effectiveName,
       userId: user?.id || null,
+      hostKey: localStorage.getItem(`hostKey_${normalizedResumeCode}`) || null,
     });
   };
 
   const savedPlayerNames = savedPreview?.gameState?.savedPlayers
-    ? Object.keys(savedPreview.gameState.savedPlayers)
+    ? Object.entries(savedPreview.gameState.savedPlayers).map(
+        ([key, entry]) => entry?.username || key.replace(/^(user|guest):/, '')
+      )
     : [];
   const previewRoomName = savedPreview?.roomName || savedPreview?.gameState?.roomName || '';
 
@@ -368,20 +391,39 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
             </div>
 
             {mode === 'join' && savedPreview && (
-              <div className="p-3 sm:p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
-                <div className="font-semibold text-emerald-800">
-                  Saved Session Loaded:{' '}
-                  {previewRoomName
-                    ? `${previewRoomName} (${savedPreview.roomCode})`
-                    : `Room ${savedPreview.roomCode}`}
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                      Room Found
+                    </div>
+                    <div className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                      {previewRoomName || `Room ${savedPreview.roomCode}`}
+                    </div>
+                  </div>
+                  <span className="shrink-0 px-2 py-0.5 rounded-md bg-emerald-100 border border-emerald-300 font-mono text-[11px] font-bold text-emerald-900">
+                    {savedPreview.roomCode}
+                  </span>
                 </div>
-                <div>
-                  Deck: {savedPreview.gameState?.deck?.length ?? 0} cards • Table:{' '}
-                  {savedPreview.gameState?.tableCards?.length ?? 0} cards
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-emerald-800 pt-1.5 border-t border-emerald-200/70">
+                  <span>
+                    Deck: <strong>{savedPreview.gameState?.deck?.length ?? 0}</strong> cards
+                  </span>
+                  <span>•</span>
+                  <span>
+                    Table: <strong>{savedPreview.gameState?.tableCards?.length ?? 0}</strong> cards
+                  </span>
                 </div>
+
                 {savedPlayerNames.length > 0 && (
-                  <div className="break-words">
-                    Saved seats: <strong>{savedPlayerNames.join(', ')}</strong> (enter your exact name to restore your hand & score)
+                  <div className="pt-1.5 border-t border-emerald-200/70 space-y-0.5">
+                    <div className="break-words text-emerald-900">
+                      Saved seats: <strong>{savedPlayerNames.join(', ')}</strong>
+                    </div>
+                    <div className="text-[11px] text-emerald-700">
+                      Sign in with the same account or use your exact guest name to restore your hand &amp; score.
+                    </div>
                   </div>
                 )}
               </div>
@@ -390,7 +432,10 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
             {mode === 'join' ? (
               <form onSubmit={handleJoinRoom} className="space-y-4">
                 <div>
-                  <label htmlFor="joinUsername" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
+                  <label
+                    htmlFor="joinUsername"
+                    className="block text-xs sm:text-sm font-medium text-slate-700 mb-1"
+                  >
                     Display Name
                   </label>
                   <input
@@ -404,7 +449,10 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
                 </div>
 
                 <div>
-                  <label htmlFor="roomCode" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
+                  <label
+                    htmlFor="roomCode"
+                    className="block text-xs sm:text-sm font-medium text-slate-700 mb-1"
+                  >
                     Room Code
                   </label>
                   <input
@@ -432,7 +480,10 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
             ) : (
               <form onSubmit={handleCreateRoom} className="space-y-4">
                 <div>
-                  <label htmlFor="hostUsername" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
+                  <label
+                    htmlFor="hostUsername"
+                    className="block text-xs sm:text-sm font-medium text-slate-700 mb-1"
+                  >
                     Host Display Name
                   </label>
                   <input
@@ -446,7 +497,10 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
                 </div>
 
                 <div>
-                  <label htmlFor="roomName" className="block text-xs sm:text-sm font-medium text-slate-700 mb-1">
+                  <label
+                    htmlFor="roomName"
+                    className="block text-xs sm:text-sm font-medium text-slate-700 mb-1"
+                  >
                     Room Name <span className="text-slate-400 font-normal">(optional)</span>
                   </label>
                   <input
@@ -476,9 +530,7 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
             <div className="lg:col-span-7 p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                    Your Games
-                  </h2>
+                  <h2 className="text-sm sm:text-base font-bold text-slate-900">Your Games</h2>
                   <p className="text-xs text-slate-500">
                     Click any table you hosted or joined to resume immediately
                   </p>
@@ -489,9 +541,7 @@ export default function Lobby({ user = null, onLoginSuccess, onLogout }) {
               </div>
 
               {homesLoading ? (
-                <div className="py-8 text-center text-xs text-slate-500">
-                  Loading your games...
-                </div>
+                <div className="py-8 text-center text-xs text-slate-500">Loading your games...</div>
               ) : userHomes.length === 0 ? (
                 <div className="py-8 px-4 rounded-xl bg-white border border-dashed border-slate-300 text-center text-xs text-slate-500">
                   No linked games yet. Create a table or join one with a room code to save it here.

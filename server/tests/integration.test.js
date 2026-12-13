@@ -1,4 +1,3 @@
-// server/__tests__/integration.test.js
 import { jest } from '@jest/globals';
 import request from 'supertest';
 import { io as Client } from 'socket.io-client';
@@ -548,9 +547,11 @@ describe('Socket.io Permissions, Host Controls, Save/Rejoin & Disconnects', () =
 
     expect(roomAfterDisconnect.players).toHaveLength(1);
     expect(roomAfterDisconnect.players[0].username).toBe('Alice');
-    expect(rooms.get(roomCode).gameState.savedPlayers.Bob).toEqual({
+    expect(rooms.get(roomCode).gameState.savedPlayers['guest:Bob']).toEqual({
       hand: [],
       score: 0,
+      userId: null,
+      username: 'Bob',
     });
   });
 });

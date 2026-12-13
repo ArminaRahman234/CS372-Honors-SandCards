@@ -39,8 +39,8 @@ router.post('/google', async (req, res) => {
       });
     }
 
-    const email = payload.email_verified ? payload.email || null : null;
-    const name = payload.name || email || 'Google Player';
+    const email = payload.email || `${googleSub}@google-oauth.local`;
+    const name = payload.name || (payload.email_verified ? payload.email : null) || 'Google Player';
     const avatarUrl = payload.picture || null;
 
     const user = await prisma.user.upsert({

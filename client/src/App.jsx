@@ -1,4 +1,3 @@
-// client/src/App.jsx
 import React, { useState, useEffect } from 'react';
 import Lobby from './components/Lobby';
 import { socket } from './components/Lobby'; // Import shared socket instance
@@ -9,7 +8,7 @@ const USER_STORAGE_KEY = 'sandcards_google_user';
 
 export default function App() {
   const [roomData, setRoomData] = useState(null);
-  const [mySocketId, setMySocketId] = useState(() => socket.id || '');
+  const [mySocketId, setMySocketId] = useState(() => socket?.id || '');
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem(USER_STORAGE_KEY);
@@ -30,6 +29,8 @@ export default function App() {
   };
 
   useEffect(() => {
+    if (!socket) return;
+
     const syncSocketId = () => setMySocketId(socket.id || '');
     socket.on('connect', syncSocketId);
 
@@ -75,7 +76,7 @@ export default function App() {
 
   const handleLeaveRoom = () => {
     if (roomData?.roomCode) {
-      socket.emit('leave_room', { roomCode: roomData.roomCode });
+      socket?.emit('leave_room', { roomCode: roomData.roomCode });
     }
     window.history.replaceState(null, '', '/');
     setRoomData(null);

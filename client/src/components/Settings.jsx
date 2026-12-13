@@ -209,7 +209,7 @@ export default function Settings({
                 <p className="text-xs text-slate-600">
                   {authLoading
                     ? 'Linking your Google account...'
-                    : 'Sign in with Google to save this table to your games.'}
+                    : 'Playing as a guest. Sign in with Google to link your account:'}
                 </p>
                 <GoogleLogin
                   onSuccess={handleGoogleSuccess}
@@ -402,7 +402,10 @@ export default function Settings({
           {isHost && (
             <button
               type="button"
-              onClick={onSaveSession}
+              onClick={() => {
+                onSaveSession?.();
+                onClose?.();
+              }}
               className="flex-1 py-2 px-3 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
             >
               Save Session

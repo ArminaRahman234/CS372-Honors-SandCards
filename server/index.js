@@ -86,6 +86,10 @@ function sanitizeRoomName(rawName) {
   return rawName.trim().slice(0, 50);
 }
 
+function getPlayerSaveKey(player) {
+  return player.userId ? `user:${player.userId}` : `guest:${player.username}`;
+}
+
 // Persist latest gameState snapshot to PostgreSQL via Prisma
 async function saveRoomState(roomCode, gameState) {
   try {
@@ -350,7 +354,7 @@ io.on('connection', (socket) => {
   console.log(`Client connected: ${socket.id}`);
 
   // Event: Player joins a room
-  socket.on('join_room', async ({ roomCode, username, roomName, userId }) => {
+  socket.on('join_room', async ({ roomCode, username, roomName, userId, hostKey }) => {
     const normalizedCode = roomCode?.trim().toUpperCase();
     let room = rooms.get(normalizedCode);
 
@@ -408,6 +412,7 @@ io.on('connection', (socket) => {
     // Track player in the room memory
     const newPlayer = {
       id: socket.id,
+      userId: userId || null,
       username: username || 'Anonymous',
       peerId: null,
       isMuted: true,
@@ -417,13 +422,19 @@ io.on('connection', (socket) => {
 
     if (!existingPlayer) {
       room.players.push(newPlayer);
-      const savedData = room.gameState.savedPlayers?.[newPlayer.username];
+      const saveKey = getPlayerSaveKey(newPlayer);
+      const legacyKey = newPlayer.username;
+      const savedData =
+        room.gameState.savedPlayers?.[saveKey] ||
+        room.gameState.savedPlayers?.[legacyKey];
       room.gameState.hands[socket.id] = savedData ? savedData.hand : [];
       room.gameState.scores[socket.id] = savedData ? savedData.score : 0;
-      if (savedData) {
-        delete room.gameState.savedPlayers[newPlayer.username];
+      if (savedData && room.gameState.savedPlayers) {
+        delete room.gameState.savedPlayers[saveKey];
+        delete room.gameState.savedPlayers[legacyKey];
       }
-      if (!room.hostId) {
+      const hasValidHostKey = Boolean(hostKey && hostKey === room.hostKey);
+      if (hasValidHostKey || (!room.hostId && hostKey === undefined)) {
         room.hostId = socket.id;
       }
       if (!room.dealerId) {
@@ -451,6 +462,14 @@ io.on('connection', (socket) => {
   socket.on('link_user_home', async ({ roomCode, userId }) => {
     const normalizedCode = roomCode?.trim().toUpperCase();
     if (!normalizedCode || !userId) return;
+
+    const room = rooms.get(normalizedCode);
+    if (room) {
+      const player = room.players.find((p) => p.id === socket.id);
+      if (player) {
+        player.userId = userId;
+      }
+    }
 
     await recordUserHome({
       userId,
@@ -909,10 +928,12 @@ io.on('connection', (socket) => {
       return;
     }
 
-    // Snapshot each connected player's hand and score by username so they restore on rejoin
+    // Snapshot each connected player's hand and score by account ID (or guest name) so they restore on rejoin
     const savedPlayers = {};
     room.players.forEach((p) => {
-      savedPlayers[p.username] = {
+      savedPlayers[getPlayerSaveKey(p)] = {
+        username: p.username,
+        userId: p.userId || null,
         hand: room.gameState.hands[p.id] || [],
         score: room.gameState.scores[p.id] ?? 0,
       };
@@ -938,7 +959,9 @@ io.on('connection', (socket) => {
       if (!room.gameState.savedPlayers) {
         room.gameState.savedPlayers = {};
       }
-      room.gameState.savedPlayers[departingPlayer.username] = {
+      room.gameState.savedPlayers[getPlayerSaveKey(departingPlayer)] = {
+        username: departingPlayer.username,
+        userId: departingPlayer.userId || null,
         hand: room.gameState.hands[socket.id] || [],
         score: room.gameState.scores[socket.id] ?? 0,
       };
@@ -984,7 +1007,9 @@ io.on('connection', (socket) => {
           room.gameState.savedPlayers = {};
         }
 
-        room.gameState.savedPlayers[departingPlayer.username] = {
+        room.gameState.savedPlayers[getPlayerSaveKey(departingPlayer)] = {
+          username: departingPlayer.username,
+          userId: departingPlayer.userId || null,
           hand: room.gameState.hands[socket.id] || [],
           score: room.gameState.scores[socket.id] ?? 0,
         };

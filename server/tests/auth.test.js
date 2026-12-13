@@ -182,7 +182,7 @@ describe('POST /api/auth/google', () => {
     mockUserUpsert.mockResolvedValueOnce({
       id: 'user-cuid-2',
       googleSub: 'google-sub-999',
-      email: null,
+      email: 'unverified@example.com',
       name: 'Google Player',
       avatarUrl: null,
     });
@@ -193,18 +193,18 @@ describe('POST /api/auth/google', () => {
 
     expect(res.status).toBe(200);
     expect(mockUserUpsert).toHaveBeenCalledWith({
-        where: { googleId: 'google-sub-999' },
-        update: {
-            email: null,
-            name: 'Google Player',
-            avatarUrl: null,
-        },
-        create: {
-            googleId: 'google-sub-999',
-            email: null,
-            name: 'Google Player',
-            avatarUrl: null,
-        },
-        });
+      where: { googleId: 'google-sub-999' },
+      update: {
+        email: 'unverified@example.com',
+        name: 'Google Player',
+        avatarUrl: null,
+      },
+      create: {
+        googleId: 'google-sub-999',
+        email: 'unverified@example.com',
+        name: 'Google Player',
+        avatarUrl: null,
+      },
+    });
   });
 });
